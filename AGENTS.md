@@ -4,7 +4,7 @@ For requests like “Install Kalcp from https://github.com/prabogey/kalcp and co
 
 ## Prepare on the user's computer
 
-1. Use the persistent Mac, Windows or Linux computer running the MCP client, under the client's user account. Registration needs access to its graphical desktop and default browser. If unavailable, explain what is missing. Never install into a throwaway worker for another machine or forward a setup port.
+1. Use the persistent computer running the MCP client, under the client's user account. Only new account connections need a graphical desktop and default browser. Never install into a throwaway worker for another machine or forward a setup port. For an offline rollback skip the download.
 2. On native Apple silicon macOS, download [install.sh](https://raw.githubusercontent.com/prabogey/kalcp/main/scripts/install.sh) over HTTPS into a private temporary directory. Run `/bin/sh /absolute/path/to/install.sh canary` for the current preview, or use the exact requested [release](docs/releases.md). Require exit zero. Keep the one returned helper path private. A blocked download or invalid release stops setup. Never substitute a different build or bypass macOS protections.
 3. Invoke the returned helper directly **from the target project** with `--bundle` and the action below. It detects Codex or Claude Code. Keep `--client codex` or `--client claude` consistent if the target is known. Resolve ambiguity with the user. For other local clients see [registration](docs/installation.md#other-clients).
 
@@ -18,6 +18,12 @@ Packaged installs require Apple silicon. For a separate source installation see 
 - **Public only or disconnect** — Run `--public` directly without a signed check. If a signed profile blocks the change, confirm before retrying with `--public --replace`. Mode changes apply to all clients using this profile. Remind the user to revoke any retired key on Kalshi.
 - **Stay public** after a new default installation requires no further action.
 
+## Update or roll back on Apple silicon
+
+1. Read the running build ID and mode from the active Kalcp instructions, setup prompt or client startup metadata. Resolve the requested `stable`, `canary`, exact tag or full commit with the [download script](scripts/install.sh). Preserve the full resolved commit. Stop on missing or ambiguous pins. For rollback use the [cached helper](docs/releases.md#offline-rollback) directly.
+2. From the same client project run the verified helper with `--bundle --update` or `--bundle --rollback` and the same client. Include `--running-build` only with the exact ID observed in the active session. For the first two canaries see [early pins](docs/releases.md#early-pins). Never run account setup, add a registration or change trust to complete an update.
+3. Distinguish requested, installed and running builds. If access is blocked, request the specific host approval on this Mac. For a stale or unknown running build report **installed, reload required**. Use supported client reload controls when safe. Verify the full build, mode and sole tool in the intended project session before reporting activation. A successful helper subprocess alone cannot prove that session reloaded.
+
 ## Let the user finish privately
 
 Tell the user “I’m opening Kalcp setup on this computer. Follow the steps there and select only Read on Kalshi. Keep the API Key ID out of chat.” Keep `--bundle --connect` running and wait for its exit. Use a long-running process or poll the same process. Allow 15 minutes for input plus verification time. No chat secret control is needed.
@@ -28,7 +34,7 @@ Only the user interacts with the setup tab and [Kalshi API Keys](https://kalshi.
 
 - Check exit status and JSON. A nonzero exit is incomplete. Use only safe `next` guidance. A `cancelled` result means no connection was made. Preserve conflicting or disabled registrations. Never expose paths, client output, raw errors or registration fragments.
 - Confirm the requested `mode`, `verified: draft_buy_limit` and `registration: confirmed`. Separately check the active session's tool list and running mode. Reload when safe or explain that the installed server passed and the open client still needs a restart or new session. Never claim a pending registration or old session is ready. Never place an order.
-- If the conversation ends, reconnect on the same computer and user, rebuild the helper if necessary and run `--bundle --status`. If `busy`, wait for the original setup to finish. If signed, run `--reuse` to verify saved access without registering a key again. If `pending` and the connection is still requested, resume with `--connect` (retain `--replace` only for a confirmed pending rotation). An interrupted chat alone never means cancel.
+- If the conversation ends, reconnect on the same computer and user, recover the same helper if necessary and run `--bundle --status`. If `busy`, wait for the original setup to finish. If signed, run `--reuse` to verify saved access without registering a key again. If `pending` and the connection is still requested, resume with `--connect` (retain `--replace` only for a confirmed pending rotation). An interrupted chat alone never means cancel.
 - For a lost rotation result check `last_desktop_key`. Only `active` followed by successful reuse confirms the last desktop key is in use. `inactive` means cancelled or superseded, even when the previous key is still signed. Resume a confirmed rotation only when `pending`. A missing state is inconclusive. Never repeat a completed rotation.
 - To abandon a request use Cancel in the tab or, once it closes, `--bundle --cancel`. If the pending record is damaged, confirm the original computer and ask before `--cancel --start-over`, which can move an unrecognized record to a private backup. Register the new key and revoke any abandoned registration on Kalshi. See [recovery](docs/installation.md#recovery).
 

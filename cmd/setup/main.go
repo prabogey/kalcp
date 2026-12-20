@@ -33,7 +33,7 @@ var (
 
 type options struct {
 	desktop                                bool // Internal actions performed for --connect.
-	client, action, attempt                string
+	client, action, attempt, running, from string
 	replace, bundle, secretPipe, startOver bool
 }
 
@@ -43,12 +43,14 @@ func parse(args []string) (options, error) {
 	// Invalid arguments may themselves contain credentials.
 	flags.SetOutput(io.Discard)
 	flags.StringVar(&o.client, "client", "auto", "auto, codex, claude or json")
+	flags.StringVar(&o.running, "running-build", "", "build ID observed in the active client's Kalcp startup metadata")
+	flags.StringVar(&o.from, "from", "", "verified setup path for a pin that predates --update")
 	flags.BoolVar(&o.startOver, "start-over", false, "allow preserving a damaged setup record separately with --cancel")
 	flags.BoolVar(&o.replace, "replace", false, "confirm changing an existing signed profile")
 	flags.BoolVar(&o.bundle, "bundle", false, "use the server built alongside this helper by the preparation script")
 	flags.StringVar(&o.attempt, "attempt", "", "public key fingerprint from the current setup request")
 	flags.BoolVar(&o.secretPipe, "secret-stdin", false, "accept a private pipe from the agent secret store on finish")
-	actions := []string{"status", "install", "connect", "reuse", "public", "prepare-key", "finish", "cancel"}
+	actions := []string{"status", "install", "update", "rollback", "connect", "reuse", "public", "prepare-key", "finish", "cancel"}
 	for _, action := range actions {
 		flags.Bool(action, false, action)
 	}
@@ -66,6 +68,12 @@ func parse(args []string) (options, error) {
 	if o.action == "" {
 		o.action = "status"
 	}
+	if o.switching() && !o.bundle || o.from != "" && (o.action != "update" || !filepath.IsAbs(o.from)) {
+		return o, errOptions
+	}
+	if o.running != "" && (!validBuild.MatchString(o.running) || !o.switching() && o.action != "status" && o.action != "install") {
+		return o, errOptions
+	}
 	if (o.attempt != "") != (o.action == "finish") || (o.secretPipe && o.action != "finish") {
 		return o, errOptions
 	}
@@ -80,7 +88,10 @@ func parse(args []string) (options, error) {
 
 type result struct {
 	HelperBuild  string             `json:"helper_build,omitempty"`
+	Requested    string             `json:"requested_build,omitempty"`
 	Installed    string             `json:"installed_build,omitempty"`
+	Running      string             `json:"running_build,omitempty"`
+	Activation   string             `json:"activation,omitempty"`
 	DesktopKey   string             `json:"last_desktop_key,omitempty"`
 	Pending      bool               `json:"pending,omitempty"`
 	Busy         bool               `json:"busy,omitempty"`
@@ -140,6 +151,9 @@ func main() {
 		err = secretErr
 	}
 	r := result{Host: runtime.GOOS + "/" + runtime.GOARCH}
+	if err == nil && o.switching() && (r.Host != "darwin/arm64" || buildinfo.Commit == "") {
+		err = errors.New("use a verified Apple silicon release helper to update or roll back")
+	}
 	if buildinfo.Commit != "" {
 		r.HelperBuild = buildinfo.ID()
 	}
@@ -262,8 +276,10 @@ func execute(o options, r *result, paths setupPaths, id string, buildServer func
 		return err
 	}
 	r.Mode = mode
+	r.Running = o.running
 	if o.action == "status" {
 		r.Installed = installedBuild(target)
+		r.compareBuilds()
 		if !o.desktop && paths.keys != "" {
 			pending, pendingErr := pendingKey(paths.keys, false, current)
 			r.Pending = pendingErr == nil
@@ -271,7 +287,7 @@ func execute(o options, r *result, paths setupPaths, id string, buildServer func
 		}
 		return nil
 	}
-	reuse := o.action == "reuse" || o.action == "install" && mode != "none" || o.action == "public" && mode == "public"
+	reuse := o.switching() || o.action == "reuse" || o.action == "install" && mode != "none" || o.action == "public" && mode == "public"
 	if reuse && mode == "none" {
 		return errProfile
 	}
@@ -304,7 +320,13 @@ func execute(o options, r *result, paths setupPaths, id string, buildServer func
 	}
 
 	server := command{target, []string{"--config", account}}
-	apply, err := registration(cli, r.Client, server)
+	var apply func() error
+	if o.switching() {
+		r.Installed = installedBuild(target)
+		apply, err = existingRegistration(cli, r.Client, server)
+	} else {
+		apply, err = registration(cli, r.Client, server)
+	}
 	if err != nil {
 		return err
 	}
@@ -352,31 +374,32 @@ func execute(o options, r *result, paths setupPaths, id string, buildServer func
 		return errStorage
 	}
 	binary := filepath.Join(stage, executable())
-	if err := buildServer(binary, o.bundle); err != nil {
+	plan, err := stageServer(o, target, binary, ref.Public, buildServer, check)
+	if err != nil {
 		os.RemoveAll(stage)
-		return errBuild
+		return err
 	}
-	checkCandidate := check
-	if buildinfo.Commit != "" {
+	r.Requested = plan.id
+	checkCandidate := plan.check
+	if plan.helper != "" {
 		checkCandidate = func(program, profile string, public bool) error {
-			if err := check(program, profile, public); err != nil {
+			if err := plan.check(program, profile, public); err != nil {
 				return err
 			}
-			self, err := os.Executable()
-			if err != nil || !o.bundle || saveRelease(dir, program, self, buildinfo.ID()) != nil {
+			if saveRelease(dir, binary, plan.helper, plan.id) != nil {
 				return errStorage
 			}
-			return nil
+			return rememberPrevious(target, program, stage)
 		}
 	}
 	candidate := installation{binary: binary, target: target, account: account,
 		reuse: reuse, replace: mode != "none" && !reuse, profile: ref}
-	if o.action == "finish" || buildinfo.Commit != "" {
+	if o.action == "finish" || plan.id != "" {
 		// Reopen the installed paths as a fresh MCP process before we discard
 		// the backups. A failed restart must roll back just like a failed add.
 		register := apply
 		apply = func() error {
-			if err := check(target, account, ref.Public); err != nil {
+			if err := plan.check(target, account, ref.Public); err != nil {
 				return err
 			}
 			if register != nil {
@@ -405,15 +428,18 @@ func execute(o options, r *result, paths setupPaths, id string, buildServer func
 		r.Mode = "public"
 	}
 	r.Verified = "draft_buy_limit"
-	if buildinfo.Commit != "" {
-		r.Installed = buildinfo.ID()
-	}
+	r.Installed = r.Requested
 	r.Registration = "confirmed"
 	r.Next = "Reload the client if needed and check that this conversation can see Kalcp's drafting tool."
 	if r.Client == "json" {
 		r.Registration = "pending"
 		r.Servers = map[string]command{"kalcp": server}
 		r.Next = "Merge the entry through the client's supported settings and confirm tool discovery."
+	}
+	r.compareBuilds()
+	if o.action == "rollback" && !ref.Public {
+		r.Activation = "reload_required"
+		r.Next = "Restored the previous build offline. The signed profile is unchanged. Only public startup was tested. Reconnect and confirm signed mode in a fresh session."
 	}
 	return nil
 }
@@ -453,6 +479,10 @@ func build(binary string, bundle bool) error {
 // The candidate server must confirm the requested mode and real MCP discovery.
 // No market lookup or order is needed to test the connection.
 func verify(binary, profile string, public bool) error {
+	return verifyBuild(binary, profile, public, buildinfo.ID(), nil)
+}
+
+func verifyBuild(binary, profile string, public bool, want string, observed *string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, "--config", profile)
@@ -474,7 +504,7 @@ func verify(binary, profile string, public bool) error {
 	}
 	defer session.Close()
 	info := session.InitializeResult().ServerInfo
-	if info == nil || info.Name != "kalcp" || info.Version != buildinfo.ID() {
+	if info == nil || info.Name != "kalcp" || !validBuild.MatchString(info.Version) || want != "" && info.Version != want {
 		return errors.New("MCP verification failed. Use the server and setup helper from the same release")
 	}
 	expected := mcpserver.SignedStatus
@@ -488,6 +518,9 @@ func verify(binary, profile string, public bool) error {
 	if err != nil || list.NextCursor != "" || len(list.Tools) != 1 || list.Tools[0].Name != "draft_buy_limit" ||
 		list.Tools[0].Annotations == nil || !list.Tools[0].Annotations.ReadOnlyHint {
 		return errors.New("MCP verification failed. Expected only the read-only draft_buy_limit tool")
+	}
+	if observed != nil {
+		*observed = info.Version
 	}
 	return nil
 }

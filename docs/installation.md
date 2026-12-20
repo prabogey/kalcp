@@ -67,6 +67,8 @@ The agent invokes the returned executable with `--bundle` and one action. A prep
 | --- | --- |
 | `--status` or no action | Report saved mode and any pending attempt, or busy while setup holds the lock. No account request. |
 | `--install` | Start public if new, otherwise verify and reuse the existing profile. |
+| `--update` | Activate a [verified download](releases.md) with the existing profile and registration. Requires `--bundle`. |
+| `--rollback` | Restore the previous verified server offline using the [cached helper](releases.md#offline-rollback). Requires `--bundle`. |
 | `--connect` | Open or resume the setup tab. Reuse signed access without a new key unless rotation was confirmed with `--replace`. |
 | `--prepare-key` | Create or recover the pending key. Share only the public PEM. |
 | `--finish --attempt …` | Resume the current authorization using the returned arguments and a private secret binding. |
@@ -102,7 +104,9 @@ The helper detects Codex and Claude Code through session markers and available c
 | Conflicting or disabled registration | Leave it intact. Explain the conflict before considering a change. |
 | Host permissions, network or locked file | Resolve the specific host approval or wait for the running client to release the binary. Retry the same action. |
 | Registration failed | Check the previous mode and retry. Even when local files were restored, a client may have saved its entry before reporting a failure. Recheck it first. |
-| Update requested | Obtain the intended version without discarding user edits. Rebuild, reuse the profile, then verify discovery after reload. |
+| Update requested | Resolve the exact [release](releases.md), run the packaged update, then confirm the full running ID, mode and tool in the intended project. |
+| Startup fails after a switch | Setup restores the prior files on a failed activation check. For a later client failure use [offline rollback](releases.md#offline-rollback). Keep recovery copies if restoration fails. |
+| Session still shows the old version | Report installed, reload required. Reload or restart in the correct project and verify again. |
 | Disconnect requested | Confirm the shared profile change, select public access explicitly and ask the user to revoke the retired key in Kalshi. |
 | Removal requested | Remove only the verified Kalcp registration. Check for other users of the profile before deleting managed files. Never remove a user-supplied key. Local removal does not revoke a key. |
 

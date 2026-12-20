@@ -24,6 +24,15 @@ Kalcp opens a temporary setup tab on this computer. Copy the public key, registe
 
 Prebuilt downloads support Apple silicon Macs only. [Source preparation](docs/installation.md#source-preparation) remains available on macOS, Windows and Linux. New account registration needs a graphical desktop and browser. Mobile installation and pairing are unavailable. See [examples and recovery](docs/installation.md) and [platform requirements](docs/distribution.md).
 
+### Update or roll back
+
+> Update Kalcp to the latest canary and verify which commit this chat is running.
+
+You can also request the latest stable release, pin a published tag or full
+commit, or say “Roll Kalcp back offline.” Updates reuse your client registration
+and access mode. A new session may be needed to load the installed version.
+See [release selection and rollback](docs/releases.md).
+
 ### Draft a ticket
 
 Replace the placeholder with an exact market ticker from Kalshi or your existing connector.

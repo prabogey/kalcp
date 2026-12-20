@@ -24,7 +24,7 @@ func TestStoredRelease(t *testing.T) {
 		t.Fatal("reported an unversioned install as a release")
 	}
 	for range 2 {
-		if err := saveRelease(root, server, helper, "A"); err != nil || installedBuild(target) != "A" {
+		if err := saveRelease(root, server, helper, "0.2.0"); err != nil || installedBuild(target) != "0.2.0" {
 			t.Fatal("did not preserve installed version", err)
 		}
 	}
@@ -37,7 +37,7 @@ func TestStoredRelease(t *testing.T) {
 	if err := os.WriteFile(helper, []byte("changed"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if saveRelease(root, server, helper, "A") == nil || installedBuild(target) != "A" {
+	if saveRelease(root, server, helper, "0.2.0") == nil || installedBuild(target) != "0.2.0" {
 		t.Fatal("replaced the pinned pair")
 	}
 }
