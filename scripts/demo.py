@@ -26,11 +26,15 @@ with subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE,
     call(None, "notifications/initialized")
     tools = call(2, "tools/list")["tools"]
     assert [tool["name"] for tool in tools] == ["draft_buy_limit"]
+    prompts = call(3, "prompts/list")["prompts"]
+    assert [p["name"] for p in prompts] == ["setup"] and not prompts[0].get("arguments")
+    setup = call(4, "prompts/get", name="setup")["messages"]
+    assert "KALSHI_API_KEY_ID" in setup[0]["content"]["text"]
     order = dict(tickers=["KXPRESPERSON-28-JOSS"], side="yes", limit="0.16", quantity=12)
     for i, (args, expected) in enumerate([
         (order, "READY for manual review"),
         (dict(order, all_in_cap="1.92"), "BLOCKED"),
-    ], 3):
+    ], 5):
         result = call(i, "tools/call", name=tools[0]["name"], arguments=args)
         ticket = result["content"][0]["text"]
         assert ticket.startswith("Draft only. No order placed.\n" + expected)

@@ -271,22 +271,65 @@ func TestTimeout(t *testing.T) {
 	contains(t, r.draft(ctx, order()), "BLOCKED", "timed out")
 }
 
-func TestMCP(t *testing.T) {
-	r := captured(t)
+func connectMCP(t *testing.T, x exchange) *mcp.ClientSession {
+	t.Helper()
 	ctx := t.Context()
 	st, ct := mcp.NewInMemoryTransports()
-	ss, err := server(r.exchange).Connect(ctx, st, nil)
+	ss, err := server(x).Connect(ctx, st, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ss.Close()
+	t.Cleanup(func() { ss.Close() })
 	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
 	cs, err := client.Connect(ctx, ct, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer cs.Close()
-	for _, override := range []map[string]any{{"quantity": 1.5}, {"all_in_cap": nil}, {"status": "active"}, {"side": "maybe"}, {"url": "https://example.org"}} {
+	t.Cleanup(func() { cs.Close() })
+	return cs
+}
+
+func TestSetupPrompt(t *testing.T) {
+	for _, mode := range []string{"Public mode", "Read-only production access verified"} {
+		t.Run(mode, func(t *testing.T) {
+			r := captured(t)
+			var path string
+			if mode != "Public mode" {
+				r.auth = testCredentials(t, "ed25519")
+				path = os.Getenv("KALSHI_PRIVATE_KEY_PATH")
+			}
+			cs := connectMCP(t, r.exchange)
+			ctx := t.Context()
+			instructions := cs.InitializeResult().Instructions
+			contains(t, instructions, mode, "Never ask for credentials")
+			list, err := cs.ListPrompts(ctx, nil)
+			if err != nil || len(list.Prompts) != 1 || list.Prompts[0].Name != "setup" || len(list.Prompts[0].Arguments) != 0 {
+				t.Fatal("expected one setup prompt without arguments", err)
+			}
+			prompt, err := cs.GetPrompt(ctx, &mcp.GetPromptParams{Name: "setup"})
+			if err != nil || len(prompt.Messages) != 1 || prompt.Messages[0].Role != "user" {
+				t.Fatal("missing setup instructions", err)
+			}
+			guide := prompt.Messages[0].Content.(*mcp.TextContent).Text
+			contains(t, guide, mode, "KALSHI_API_KEY_ID", "KALSHI_PRIVATE_KEY_PATH", "KALSHI_PRIVATE_KEY_PEM", "--check-auth")
+			for _, value := range []string{"local-test-id", "BEGIN PRIVATE KEY", path} {
+				if value != "" && strings.Contains(instructions+guide, value) {
+					t.Fatal("credential metadata in setup")
+				}
+			}
+			_, err = cs.GetPrompt(ctx, &mcp.GetPromptParams{Name: "setup", Arguments: map[string]string{"key": "test-secret"}})
+			if err == nil || strings.Contains(err.Error(), "test-secret") || len(r.calls) != 0 {
+				t.Fatal("setup accepted or echoed input, or made an exchange request")
+			}
+		})
+	}
+}
+
+func TestMCP(t *testing.T) {
+	r := captured(t)
+	ctx := t.Context()
+	cs := connectMCP(t, r.exchange)
+	for _, override := range []map[string]any{{"quantity": 1.5}, {"all_in_cap": nil}, {"status": "active"}, {"side": "maybe"}, {"url": "https://example.org"}, {"KALSHI_PRIVATE_KEY_PEM": "test-secret"}} {
 		args := map[string]any{"tickers": []string{joss}, "side": "yes", "limit": "0.16", "quantity": 12}
 		for k, v := range override {
 			args[k] = v

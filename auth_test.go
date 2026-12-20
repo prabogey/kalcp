@@ -22,9 +22,17 @@ import (
 	"time"
 )
 
+func unsetTestEnv(t *testing.T, name string) {
+	t.Helper()
+	t.Setenv(name, "") // Restore the original value during cleanup.
+	if err := os.Unsetenv(name); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Generate throwaway keys and check the actual HTTP requests without
 // opening a network connection or using the developer's credentials.
-func testCredentials(t *testing.T, kind string) *credentials {
+func testKeyPEM(t *testing.T, kind string) []byte {
 	t.Helper()
 	var block pem.Block
 	block.Type = "PRIVATE KEY"
@@ -51,8 +59,14 @@ func testCredentials(t *testing.T, kind string) *credentials {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return pem.EncodeToMemory(&block)
+}
+
+func testCredentials(t *testing.T, kind string) *credentials {
+	t.Helper()
+	unsetTestEnv(t, "KALSHI_PRIVATE_KEY_PEM")
 	path := filepath.Join(t.TempDir(), "test.key")
-	if err := os.WriteFile(path, pem.EncodeToMemory(&block), 0600); err != nil {
+	if err := os.WriteFile(path, testKeyPEM(t, kind), 0600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("KALSHI_API_KEY_ID", "local-test-id")
@@ -120,6 +134,7 @@ func TestSignedReads(t *testing.T) {
 }
 
 func TestBadKeyConfiguration(t *testing.T) {
+	unsetTestEnv(t, "KALSHI_PRIVATE_KEY_PEM")
 	t.Setenv("KALSHI_API_KEY_ID", "")
 	t.Setenv("KALSHI_PRIVATE_KEY_PATH", "")
 	if _, err := loadCredentials(); !errors.Is(err, errConfig) {
@@ -144,6 +159,36 @@ func TestBadKeyConfiguration(t *testing.T) {
 		if _, err := loadCredentials(); err == nil || !strings.Contains(err.Error(), "chmod") {
 			t.Fatal("unsafe file mode")
 		}
+	}
+}
+
+func TestCredentialSources(t *testing.T) {
+	for _, name := range []string{"KALSHI_API_KEY_ID", "KALSHI_PRIVATE_KEY_PATH", "KALSHI_PRIVATE_KEY_PEM"} {
+		unsetTestEnv(t, name)
+	}
+	if c, err := loadCredentials(); c != nil || err != nil {
+		t.Fatal("expected public mode")
+	}
+	secret := string(testKeyPEM(t, "ed25519"))
+	t.Setenv("KALSHI_PRIVATE_KEY_PEM", secret)
+	if _, err := loadCredentials(); !errors.Is(err, errConfig) {
+		t.Fatal("accepted a secret without an ID")
+	}
+	t.Setenv("KALSHI_API_KEY_ID", "local-test-id")
+	c, err := loadCredentials()
+	if err != nil || c == nil || c.id != "local-test-id" {
+		t.Fatal("multiline secret failed")
+	}
+	for _, invalid := range []string{"", "test-secret", secret + secret, secret + strings.Repeat(" ", maxKeySize)} {
+		t.Setenv("KALSHI_PRIVATE_KEY_PEM", invalid)
+		if _, err := loadCredentials(); !errors.Is(err, errKey) {
+			t.Fatal("malformed secret accepted or echoed")
+		}
+	}
+	testCredentials(t, "ed25519")
+	t.Setenv("KALSHI_PRIVATE_KEY_PEM", secret)
+	if _, err := loadCredentials(); !errors.Is(err, errConfig) {
+		t.Fatal("accepted two key sources")
 	}
 }
 

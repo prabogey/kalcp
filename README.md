@@ -1,6 +1,14 @@
 # Kalshi buy-limit drafts
 
-**Draft only. No order placed.** One local MCP tool checks a standard $1 binary event contract and prepares a buy-limit ticket for manual review. Public mode needs no credentials. Optional production authentication signs read-only requests. No Kalshi Pro, trading permissions, listener or execution. Keep using the existing Kalshi connector for discovery, account reads and alerts.
+**Draft only. No order placed.** One local MCP tool checks a standard $1 binary event contract and prepares a buy-limit ticket for manual review. Public mode needs no credentials. Optional production authentication signs read-only requests. No Kalshi Pro, trading permissions, listener or execution.
+
+## Install in your agent
+
+Follow the [setup guide](docs/setup.md) for Claude Code, Claude Desktop, Codex, ChatGPT via Secure MCP Tunnel, or another stdio client. Start in public mode. If your agent can install tools, give it this request.
+
+> Help me install [kalcp](https://github.com/prabogey/kalcp) using its setup guide. Connect in public mode and confirm you can see `draft_buy_limit`. Ask whether I want signed read-only access. Only use private credential controls that keep values out of chat and model context, or guide me through local setup. Never ask me to paste or attach keys here.
+
+Once connected, choose the **`setup` MCP prompt** in clients that list prompts. It takes no arguments and tells the agent which mode is active. Clients that only show tools can use the [same instructions](docs/agent-setup.md). No key is required for a draft.
 
 ## Run locally
 
@@ -13,33 +21,19 @@ go build -o ./kalshi-ticket .
 python3 scripts/demo.py ./kalshi-ticket
 ```
 
-The tests use local fixtures after Go downloads dependencies. The demo uses live public Kalshi data. It starts the binary over stdio and prints the JSON-RPC messages for initialize, initialized, tools/list and two tools/call requests. The first requests 12 Yes at $0.16. The second adds a $1.92 all-in cap. See the [actual transcript](docs/transcript.txt) and [initial transport probe](docs/probe.txt). `>` is the client and `<` is the server. If the market closes, its grid changes or the public API is unavailable, the live assertions can fail. The following command replays the captured cases offline.
+The tests use local fixtures after Go downloads dependencies. The demo uses live public Kalshi data. It starts the binary over stdio, prints the JSON-RPC handshake, lists the tool, retrieves the setup prompt and makes two draft calls. The first requests 12 Yes at $0.16. The second adds a $1.92 all-in cap. See the [actual transcript](docs/transcript.txt) and [initial transport probe](docs/probe.txt). `>` is the client and `<` is the server. If the market closes, its grid changes or the public API is unavailable, the live assertions can fail. The following command replays the captured cases offline.
 
 ```sh
-go test -v -count=1 -run 'Test(ConnectorProbe|SignedOutPreview|HalfCentAndCap|NoFeeGuarantee|MCP)$' ./...
+go test -v -count=1 -run 'Test(ConnectorProbe|SignedOutPreview|HalfCentAndCap|NoFeeGuarantee|MCP|SetupPrompt)$' ./...
 ```
 
-For a local MCP client, set its stdio command to the absolute path of the built binary with no arguments. Standard input expects newline-delimited JSON-RPC. The server has no interactive prompt.
+For a local MCP client, set its stdio command to the absolute path of the built binary with no arguments. Standard input expects newline-delimited JSON-RPC. The MCP setup prompt supplies instructions to the client and never reads interactive input from the terminal.
 
 ## Optional read-only production account
 
-The default works without credentials. To sign production reads, use a **dedicated key with only the `read` scope**. The existing Kalshi connector stays separate. Its login cannot be reused by this local process. No account credentials belong in a prompt, MCP request, source file or repository.
+The separate Kalshi connector's OAuth login cannot be reused here. For [signed reads](docs/setup.md#optional-signed-reads), give the **server process** a Kalshi production API key ID (`KALSHI_API_KEY_ID`) and exactly one private key source at startup. Prefer `KALSHI_PRIVATE_KEY_PATH` pointing to a protected file. Hosts with isolated multiline secret injection can use `KALSHI_PRIVATE_KEY_PEM` instead. Leave all three unset for public mode.
 
-1. In [Kalshi profile settings](https://kalshi.com/account/profile), open API Keys. Choose a dedicated read-only key. Kalshi recommends Ed25519. The program accepts unencrypted PKCS#8 Ed25519 or 2048-bit RSA PEM (PKCS#1 or PKCS#8). [Kalshi's key guide](https://docs.kalshi.com/getting_started/api_keys) warns that omitting scopes can grant both read and write. If the UI cannot restrict permissions, use a key provisioned explicitly with `scopes: ["read"]` or stay in public mode. The drafter never creates or changes keys.
-2. Save the private key outside the project, for example at `~/.config/kalshi/drafter.key`. Restrict it to your user. From the directory with the built binary, run the following on macOS or Linux. Replace the placeholder with your key ID. Keep the private key in the file.
-
-```sh
-export KALSHI_PRIVATE_KEY_PATH="$HOME/.config/kalshi/drafter.key"
-chmod 600 "$KALSHI_PRIVATE_KEY_PATH"
-export KALSHI_API_KEY_ID='your-read-only-key-id'
-./kalshi-ticket --check-auth
-```
-
-3. On success the check prints the production tier, read token refill rate and capacity, then exits. Try `python3 scripts/demo.py ./kalshi-ticket` in the same shell. Give the stdio server process those same two environment variables when starting it from an MCP client. Restart after key rotation. To return to public mode, unset both variables and restart.
-
-```sh
-unset KALSHI_API_KEY_ID KALSHI_PRIVATE_KEY_PATH
-```
+The server signs the timestamp, HTTP method and request path locally. Only the ID, timestamp and signature go to Kalshi as authentication headers. The private key never travels in a draft, MCP prompt or HTTP request. Both modes expose the same single tool.
 
 **Verification.** Every signed startup, including `--check-auth`, first reads key metadata and then the account limits. Kalshi lists metadata for all keys. The program compares the configured ID and scopes locally and never prints the list. Missing, malformed, duplicate, overprivileged or unverified credentials stop startup. Authentication failures never trigger an unsigned retry. Check the production key pair, scope, file permissions and system clock on 401 or 403. Kalshi allows 30 seconds of clock skew. The read scope itself permits access to sensitive account data, so protect the key even though the program has no balance, positions, orders or transfer endpoints.
 
@@ -49,9 +43,9 @@ unset KALSHI_API_KEY_ID KALSHI_PRIVATE_KEY_PATH
 
 ## From a trade description to a ticket
 
-ChatGPT handles the conversation. The Go tool accepts exact identifiers and user terms. A sample request is “Draft a buy limit for 12 Yes on Jon Ossoff in the 2028 US presidential election at 16 cents.” This is a verification example only.
+Your agent handles the conversation. The Go tool accepts exact identifiers and user terms. A sample request is “Draft a buy limit for 12 Yes on Jon Ossoff in the 2028 US presidential election at 16 cents.” This is a verification example only.
 
-1. Use Kalshi search to find candidate events and outcomes. Confirm the election, year and person against the rules. A truncated search page cannot establish uniqueness. Ask for clarification if needed. Never derive a side, price or quantity from a quote.
+1. Use Kalshi search if available or ask for exact tickers. Confirm the election, year and person against the rules. A truncated search page cannot establish uniqueness. Ask for clarification if needed. Never derive a side, price or quantity from a quote.
 2. When outcomes compete, pass two or three exact candidates to `draft_buy_limit`, for example `{"tickers":["KXPRESPERSON-28-JOSS","KXPRESPERSON-28-MRUB"]}`. The tool shows the verified differences, asks which ticker to use and stops before pricing. Narrow larger sets in conversation. Only the client sees the user's intent and discovery results. The server cannot detect an omitted alternative or cap.
 3. After the choice, call the same tool with one ticker and the user's explicit terms. Preserve any cap on every call. The Go server looks up the exact ticker again. Extra market fields are rejected.
 
@@ -68,7 +62,7 @@ Use lowercase `yes` or `no`. The limit is the price **of that side**. Dollar amo
 * **Discovery.** Kalshi search returned candidate tickers in this client. On 2026-12-20 at 00:53 UTC, [connector get_market](testdata/connector.json) and [public GetMarket](testdata/joss.json) agreed on KXPRESPERSON-28-JOSS, KXPRESPERSON-28, binary, Jon Ossoff, active, 2029-11-07 15:00 UTC and the resolution rules. The market can close early. Only the public record supplied price_ranges. The $0.001 edge step changes to $0.01 between $0.10 and $0.90. Search stays in the connector. The server accepts ticker candidates, revalidates the market and reads event and series fee metadata only as needed.
 * **Quote.** The connector returned a null quote timestamp. Kalshi's HTTP date and market updated_time cannot establish quote age. Quotes are reported unavailable and bid, ask and last trade are omitted. The user limit alone drives the premium. A stale or undated HTTP snapshot blocks market verification. Even fresh public responses may lag the exchange by seconds.
 * **Transport.** Before building the tool, a minimal SDK echo server and independent Python standard-library process completed the stdio round trip. The final binary passed the same exchange. No remote MCP connection or automatic ChatGPT handoff was tested.
-* **Next decision.** Choose whether to connect the local process to ChatGPT. [OpenAI's connection guide](https://developers.openai.com/apps-sdk/deploy/connect-chatgpt/) (checked 2026-12-20) describes Secure MCP Tunnel for stdio when available to the workspace. The smallest test would connect that tunnel to the binary, add it as a custom MCP server, and try both a two-outcome prompt and a capped prompt alongside the existing connector. Check the arguments for exact ticker, side, price, quantity and cap. Otherwise a reachable HTTPS Streamable HTTP endpoint would require separate work. No tunnel, provider, release or deployment was configured.
+* **ChatGPT.** See the [tunnel setup](docs/setup.md#chatgpt). No tunnel, provider, release or deployment is bundled.
 
 ## Preview and fee limits
 
