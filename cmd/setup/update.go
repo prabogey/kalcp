@@ -9,7 +9,7 @@ import (
 )
 
 var (
-	validBuild  = regexp.MustCompile(`^(canary-[0-9a-f]{40}|v[0-9]+\.[0-9]+\.[0-9]+\+[0-9a-f]{40}|[0-9]+\.[0-9]+\.[0-9]+)$`)
+	validBuild  = regexp.MustCompile(`^(canary-[0-9a-f]{40}|v[0-9]+\.[0-9]+(\.[0-9]+)?\+[0-9a-f]{40}|[0-9]+\.[0-9]+\.[0-9]+)$`)
 	validSum    = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	errPrevious = errors.New("no intact previous build was found. Keep this installation and request an exact published release")
 )

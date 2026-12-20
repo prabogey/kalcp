@@ -69,7 +69,7 @@ function run([request, archive, ...pages]) {
         const tag = r.tag_name
         const commit = tags.get(tag)
         if (!/^[0-9a-f]{40}$/.test(commit)) continue
-        const channel = tag === 'canary-' + commit ? 'canary' : 'stable'
+        const channel = tag === 'canary-' + commit || /^v\d+\.\d+$/.test(tag) ? 'canary' : 'stable'
         if (channel === 'stable' && !/^v\d+\.\d+\.\d+$/.test(tag)) continue
         if (r.prerelease !== (channel === 'canary')) continue
         if (![channel, tag, commit].includes(request)) continue
