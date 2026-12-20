@@ -76,7 +76,7 @@ python3 scripts/notices.py --check
 The setup tests use disposable signing keys, fixture HTTP responses, simulated client CLIs and a real MCP subprocess. Leave the client integration flags unset for offline development. After changing the release pin in either preparation script, verify all six platform checksums against [official Go downloads](https://go.dev/dl/). If you have the corresponding CLIs on your PATH, you can also test registration in temporary client configurations.
 
 ```sh
-KALCP_TEST_CODEX=1 go test -count=1 ./cmd/setup -run TestCodexRegistration
+KALCP_TEST_CODEX=1 go test -count=1 ./cmd/setup -run TestCodex
 KALCP_TEST_CLAUDE=1 go test -count=1 ./cmd/setup -run TestClaudeRegistration
 ```
 

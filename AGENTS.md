@@ -5,8 +5,10 @@ For requests like “Install Kalcp from https://github.com/prabogey/kalcp and co
 ## Prepare on the user's computer
 
 1. Use the persistent Mac, Windows or Linux computer running the MCP client, under the client's user account. Registration needs access to its graphical desktop and default browser. If unavailable, explain what is missing. Never install into a throwaway worker for another machine or forward a setup port.
-2. Obtain a trusted checkout of [Kalcp](https://github.com/prabogey/kalcp) in a private temporary directory or use an existing one. Preserve local edits. From its root run `sh scripts/prepare.sh` on macOS/Linux or `powershell.exe -NoProfile -NonInteractive -File .\scripts\prepare.ps1` on Windows. The scripts detect a suitable Go compiler or verify and unpack a temporary one. Keep the one returned helper path private. Honor host approvals. Never ask the user to run commands, edit settings or install developer tools.
-3. Invoke the compiled helper directly from the checkout root with `--bundle` and the action below. It detects Codex or Claude Code. Keep `--client codex` or `--client claude` consistent if the target is known. Resolve ambiguity with the user. For other local clients see [registration](docs/installation.md#other-clients).
+2. On native Apple silicon macOS, download [install.sh](https://raw.githubusercontent.com/prabogey/kalcp/main/scripts/install.sh) over HTTPS into a private temporary directory. Run `/bin/sh /absolute/path/to/install.sh canary` for the current preview, or use the exact requested [release](docs/releases.md). Require exit zero. Keep the one returned helper path private. A blocked download or invalid release stops setup. Never substitute a different build or bypass macOS protections.
+3. Invoke the returned helper directly **from the target project** with `--bundle` and the action below. It detects Codex or Claude Code. Keep `--client codex` or `--client claude` consistent if the target is known. Resolve ambiguity with the user. For other local clients see [registration](docs/installation.md#other-clients).
+
+Packaged installs require Apple silicon. For a separate source installation see [source preparation](docs/installation.md#source-preparation). Honor host approvals. Never ask the user to run commands, edit settings or install developer tools.
 
 ## Match the request
 

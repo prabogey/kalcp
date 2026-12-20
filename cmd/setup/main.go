@@ -80,6 +80,7 @@ func parse(args []string) (options, error) {
 
 type result struct {
 	HelperBuild  string             `json:"helper_build,omitempty"`
+	Installed    string             `json:"installed_build,omitempty"`
 	DesktopKey   string             `json:"last_desktop_key,omitempty"`
 	Pending      bool               `json:"pending,omitempty"`
 	Busy         bool               `json:"busy,omitempty"`
@@ -262,6 +263,7 @@ func execute(o options, r *result, paths setupPaths, id string, buildServer func
 	}
 	r.Mode = mode
 	if o.action == "status" {
+		r.Installed = installedBuild(target)
 		if !o.desktop && paths.keys != "" {
 			pending, pendingErr := pendingKey(paths.keys, false, current)
 			r.Pending = pendingErr == nil
@@ -354,14 +356,27 @@ func execute(o options, r *result, paths setupPaths, id string, buildServer func
 		os.RemoveAll(stage)
 		return errBuild
 	}
+	checkCandidate := check
+	if buildinfo.Commit != "" {
+		checkCandidate = func(program, profile string, public bool) error {
+			if err := check(program, profile, public); err != nil {
+				return err
+			}
+			self, err := os.Executable()
+			if err != nil || !o.bundle || saveRelease(dir, program, self, buildinfo.ID()) != nil {
+				return errStorage
+			}
+			return nil
+		}
+	}
 	candidate := installation{binary: binary, target: target, account: account,
 		reuse: reuse, replace: mode != "none" && !reuse, profile: ref}
-	if o.action == "finish" {
+	if o.action == "finish" || buildinfo.Commit != "" {
 		// Reopen the installed paths as a fresh MCP process before we discard
 		// the backups. A failed restart must roll back just like a failed add.
 		register := apply
 		apply = func() error {
-			if err := check(target, account, false); err != nil {
+			if err := check(target, account, ref.Public); err != nil {
 				return err
 			}
 			if register != nil {
@@ -370,7 +385,7 @@ func execute(o options, r *result, paths setupPaths, id string, buildServer func
 			return nil
 		}
 	}
-	err = candidate.commit(check, apply)
+	err = candidate.commit(checkCandidate, apply)
 	if !errors.Is(err, errRollback) {
 		os.RemoveAll(stage)
 	}
@@ -390,6 +405,9 @@ func execute(o options, r *result, paths setupPaths, id string, buildServer func
 		r.Mode = "public"
 	}
 	r.Verified = "draft_buy_limit"
+	if buildinfo.Commit != "" {
+		r.Installed = buildinfo.ID()
+	}
 	r.Registration = "confirmed"
 	r.Next = "Reload the client if needed and check that this conversation can see Kalcp's drafting tool."
 	if r.Client == "json" {
@@ -423,20 +441,7 @@ func build(binary string, bundle bool) error {
 		if err != nil {
 			return errBuild
 		}
-		in, err := os.Open(filepath.Join(filepath.Dir(self), executable()))
-		if err != nil {
-			return errBuild
-		}
-		defer in.Close()
-		out, err := os.OpenFile(binary, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0700)
-		if err != nil {
-			return errBuild
-		}
-		_, err = io.Copy(out, in)
-		if closeErr := out.Close(); err == nil {
-			err = closeErr
-		}
-		return err
+		return copyProgram(filepath.Join(filepath.Dir(self), executable()), binary)
 	}
 	module, err := os.ReadFile("go.mod")
 	if err != nil || strings.TrimSpace(strings.SplitN(string(module), "\n", 2)[0]) != "module github.com/prabogey/kalcp" {

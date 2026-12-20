@@ -34,14 +34,34 @@ For an existing installation, say “Connect my Kalshi account.” Kalcp reuses 
 
 ## What the agent runs
 
-The assistant handles these commands. [AGENTS.md](../AGENTS.md) is the operational guide. The agent obtains the source using its checkout tools or Git. It runs the appropriate preparation script from the checkout root. The scripts detect installed Go 1.25+ or verify and extract an official temporary toolchain. They build the helper and server together, discard the temporary compiler and return the helper path for the agent. They never install Kalcp by themselves.
+The assistant follows [AGENTS.md](../AGENTS.md). On Apple silicon, save the
+[download script](https://raw.githubusercontent.com/prabogey/kalcp/main/scripts/install.sh)
+in a private temporary directory. Run `/bin/sh /absolute/path/to/install.sh canary`.
+The script checks the native host, storage, immutable release, tag commit,
+manifest, both SHA-256 digests and both executables before returning one local
+helper path. No checkout, compiler or GitHub login is needed. Keep this path
+private. A failed check stops preparation.
+
+Run that helper from the intended client project with `--bundle --install --client codex`
+or `--bundle --install --client claude`. Use the same project for later checks.
+The existing per-user launch command and profile path stay fixed. The matching
+pair lives under `versions/<server SHA-256>` separately from account data.
+Codex can hide untrusted project settings. If setup detects a possible hidden
+entry, retry from the trusted project with its usual settings. Never change
+project trust automatically or add a second global entry to work around this.
+
+### Source preparation
+
+For a source install, obtain a trusted checkout using Git or the agent's checkout tools. Run the preparation script from its root. The scripts detect installed Go 1.25+ or verify and extract an official temporary toolchain. They build the helper and server together, discard the temporary compiler and return the helper path for the agent. They never install Kalcp by themselves.
 
 | Host | Agent build step |
 | --- | --- |
 | macOS or Linux | `sh scripts/prepare.sh` |
 | Windows | `powershell.exe -NoProfile -NonInteractive -File .\scripts\prepare.ps1` |
 
-The agent invokes the returned executable with `--bundle` and one action. Keep the working directory at the checkout root. A prepared pair can be discarded after setup. With an existing Go toolchain, developers may use `go run ./cmd/setup` without `--bundle` for non-secret operations.
+### Helper actions
+
+The agent invokes the returned executable with `--bundle` and one action. A prepared pair can be discarded after setup. With an existing Go toolchain, developers may use `go run ./cmd/setup` without `--bundle` for non-secret operations.
 
 | Action | Result |
 | --- | --- |
