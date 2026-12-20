@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-20T04:14:39Z",
+  "generatedAt": "2026-12-20T04:28:13Z",
   "title": "Kalcp setup",
   "extensions": {
     "colorMeta": {
@@ -69,6 +69,18 @@
         "displayName": "Focus",
         "canonical": "#166ac6",
         "tonalRamp": ["#000b20", "#00234d", "#004084", "#055eb7", "#4e85cb", "#7fa7db", "#b5cdeb", "#e8eff9"]
+      },
+      "selection": {
+        "role": "neutral",
+        "displayName": "Selection",
+        "canonical": "#b4efe0",
+        "tonalRamp": ["#020e0b", "#082a24", "#1d4f45", "#376f63", "#5b9386", "#84b3a7", "#b5d6cd", "#e3f3ee"]
+      },
+      "placeholder": {
+        "role": "neutral",
+        "displayName": "Placeholder",
+        "canonical": "#5c706e",
+        "tonalRamp": ["#070c0c", "#1b2725", "#384947", "#546866", "#768b89", "#9aacaa", "#c4d1cf", "#eaf0ef"]
       }
     },
     "shadows": [

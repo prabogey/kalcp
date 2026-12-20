@@ -12,6 +12,8 @@ colors:
   pressed: "#004b3c"
   error: "#ac321d"
   focus: "#166ac6"
+  selection: "#b4efe0"
+  placeholder: "#5c706e"
 typography:
   title: {fontSize: "clamp(1.35rem, 4vw, 1.65rem)", lineHeight: 1.2, letterSpacing: "-.03em"}
   step: {fontSize: "1.06rem", letterSpacing: "-.015em"}
@@ -31,32 +33,8 @@ components:
 
 # Kalcp setup
 
-## Overview
-
-**Desktop setup sheet**
-
-A single white sheet groups all three steps. The numbered line helps people find their place when they return from Kalshi.
-
-- Numbered steps
-- Selectable public key
-- One primary action
-
-## Colors
-
-Teal marks the steps, the primary action and successful feedback. Blue outlines keyboard focus. Red pairs an invalid field with its message.
-
-## Typography
-
-Use the system font for instructions and controls. Set the PEM block in monospace and preserve its line breaks.
-
-## Layout
-
-Center the sheet at up to 40rem. Tighten vertical gaps on short desktops. At 540px and below, use the full width and let the footer buttons grow.
-
-## Elevation & Depth
-
-Only the sheet casts a shadow. Remove it and the outer corner radius on narrow screens.
-
-## Components
-
-Pair each step with its control. Keep Copy and the Kalshi link outlined, Cancel borderless and Verify filled. Mask the API Key ID. Show the checkmark only after connection succeeds.
+<!-- impeccable:design-map -->
+Name: Kalcp setup
+Colors: primary: accent #006953; neutral: desk #e8f1ef; error: error #ac321d; focus: focus #166ac6; primary: pressed #004b3c; neutral: paper #fff; neutral: ink #142f30; neutral: muted #46605f (+5 more in the sidecar)
+Components (6): Primary action, Secondary action, Cancel, API Key ID, Public key, Step number
+Full: .impeccable/design-full.md (read a section when you need its detail)
