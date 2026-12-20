@@ -4,26 +4,26 @@ A local [Model Context Protocol](https://modelcontextprotocol.io/) server that t
 
 **Draft only. No order placed.** Kalcp has one read-only tool, `draft_buy_limit`. It checks the exchange's price grid, calculates the maximum premium and explains fee uncertainty. You decide whether to enter anything on Kalshi.
 
-[Installation](docs/installation.md) · [Try the demo](#try-the-demo) · [Tool reference](#tool-reference) · [Authentication](docs/authentication.md) · [Contributing](CONTRIBUTING.md)
+[Phone and desktop](docs/distribution.md) · [Installation](docs/installation.md) · [Try the demo](#try-the-demo) · [Tool reference](#tool-reference) · [Authentication](docs/authentication.md) · [Contributing](CONTRIBUTING.md)
 
 ## Ask your agent to install Kalcp
 
-Give this prompt to a coding agent running on the computer where you use your MCP client.
+From your computer or phone, use a coding agent that can install tools on your chosen host. On a phone, select a connected computer in Codex or use Claude Code Remote Control. See [supported clients and limits](docs/distribution.md).
 
-> Install https://github.com/prabogey/kalcp for my local MCP client. Read AGENTS.md and follow the setup guide. Let me enter my own Kalshi key ID and private key file path in a private terminal. Never ask for credentials in chat. Register the server and check that `draft_buy_limit` is available.
+> Install https://github.com/prabogey/kalcp on the host running this agent. Read AGENTS.md, offer public or signed read-only access, register the server and verify `draft_buy_limit`. Keep credentials out of chat.
 
-Each person runs their own copy. The client starts Kalcp over stdio when needed. No hosting, open port or shared account is required. A chat app that only connects to remote servers cannot launch this local process.
+Each user runs their own copy. The client starts Kalcp over stdio as needed. Public reads work without a Kalshi key. Signed reads can use the user's account budget. Both modes draft the same tickets.
 
 ### Run setup yourself
 
-You'll need [Go 1.25+](https://go.dev/dl/) and a dedicated production API key with **only** the `read` scope. Find **API Keys** in [Kalshi profile settings](https://kalshi.com/account/profile). Save the downloaded private key outside the repository. On Linux and macOS, restrict the file to its owner with `chmod 600`.
+You'll need [Go 1.25+](https://go.dev/dl/) on the host running the MCP client.
 
 ```sh
 git clone --depth 1 https://github.com/prabogey/kalcp.git
 cd kalcp
 ```
 
-Choose one command from the repository root.
+Choose one command from the repository root for signed access. **For a keyless install**, add `--public`, for example `go run ./cmd/setup --client codex --public`.
 
 | Client | Install and verify |
 | --- | --- |
@@ -31,7 +31,7 @@ Choose one command from the repository root.
 | Claude Code | `go run ./cmd/setup --client claude` |
 | Other local stdio client | `go run ./cmd/setup --client json` prints settings to merge |
 
-Setup prompts for the key ID and the path to the key file. Both inputs are hidden. It verifies the account's read permissions and checks MCP tool discovery before installing. Your private key stays in its original file. Restart the client and look for `draft_buy_limit`. The optional `setup` MCP prompt reports the connection mode and accepts no arguments. See the [installation guide](docs/installation.md) for terminal handoff, updates, key rotation and removal.
+For signed access, find **API Keys** in [Kalshi profile settings](https://kalshi.com/account/profile). Use a dedicated production key with only the `read` scope. Keep its private file outside the repository, with owner-only access. Setup prompts for the key ID and file path. Both inputs are hidden. It verifies the account's read permissions and checks MCP tool discovery before installing. Your private key stays in its original file. Restart the client and look for `draft_buy_limit`. The optional `setup` MCP prompt reports the connection mode and accepts no arguments. See the [installation guide](docs/installation.md) for terminal handoff, updates, key rotation and removal.
 
 ### Draft a ticket
 

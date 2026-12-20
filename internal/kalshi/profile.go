@@ -10,10 +10,11 @@ import (
 	"runtime"
 )
 
-// Profile contains references only. Private key bytes stay in the user's PEM.
+// Profile selects public access or points to one private key on the execution host.
 type Profile struct {
-	KeyID   string `json:"key_id"`
-	KeyPath string `json:"private_key_path"`
+	Public  bool   `json:"public,omitempty"`
+	KeyID   string `json:"key_id,omitempty"`
+	KeyPath string `json:"private_key_path,omitempty"`
 }
 
 var errProfile = errors.New("cannot read the Kalcp profile. Rerun setup or check its permissions")
@@ -26,6 +27,9 @@ func credentialsFor(path string) (*credentials, error) {
 	profile, err := ReadProfile(path)
 	if err != nil {
 		return nil, err
+	}
+	if profile.Public {
+		return nil, nil
 	}
 	return readKey(profile.KeyID, profile.KeyPath)
 }
@@ -52,8 +56,16 @@ func ReadProfile(path string) (Profile, error) {
 	var profile Profile
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
-	if dec.Decode(&profile) != nil || dec.Decode(new(any)) != io.EOF ||
-		!validToken.MatchString(profile.KeyID) || !filepath.IsAbs(profile.KeyPath) {
+	if dec.Decode(&profile) != nil || dec.Decode(new(any)) != io.EOF {
+		return Profile{}, errProfile
+	}
+	if profile.Public {
+		if profile.KeyID != "" || profile.KeyPath != "" {
+			return Profile{}, errProfile
+		}
+		return profile, nil
+	}
+	if !validToken.MatchString(profile.KeyID) || !filepath.IsAbs(profile.KeyPath) {
 		return Profile{}, errProfile
 	}
 	return profile, nil

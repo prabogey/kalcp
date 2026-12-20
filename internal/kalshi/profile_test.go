@@ -52,3 +52,25 @@ func TestBrokenProfileNeverFallsBack(t *testing.T) {
 		}
 	}
 }
+
+func TestPublicModeIsExplicit(t *testing.T) {
+	testCredentials(t, "ed25519")
+	path := filepath.Join(t.TempDir(), "account.json")
+	for _, data := range []string{`{"public":false}`, `{"public":true,"key_id":"test"}`, `{"public":true,"private_key_path":"test"}`} {
+		if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := credentialsFor(path); !errors.Is(err, errProfile) {
+			t.Fatal("ambiguous or incomplete mode accepted")
+		}
+	}
+	if err := os.WriteFile(path, []byte(`{"public":true}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := credentialsFor(path); c != nil || err != nil {
+		t.Fatal("inherited credentials in public profile")
+	}
+	if _, _, err := New(t.Context(), path, true); !errors.Is(err, errConfig) {
+		t.Fatal("public profile passed authentication check")
+	}
+}

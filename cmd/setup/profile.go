@@ -71,7 +71,7 @@ Enter the key ID and existing file path in your own terminal. Both inputs are hi
 
 // Build and verify in a staging directory on the same filesystem. Failed
 // authentication must leave the previous executable and profile untouched.
-func install(binary, target, account string, reuse, replace bool, ask func() (kalshi.Profile, error), check func(string, string) error) error {
+func install(binary, target, account string, reuse, replace bool, ask func() (kalshi.Profile, error), check func(string, string, bool) error) error {
 	_, err := os.Lstat(account)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -81,6 +81,11 @@ func install(binary, target, account string, reuse, replace bool, ask func() (ka
 	}
 	if !reuse && !replace && err == nil {
 		return errors.New("profile already exists. Use --reuse to keep it or --replace to rotate credentials")
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		if _, err := os.Lstat(target); !errors.Is(err, os.ErrNotExist) {
+			return errors.New("an installation target already exists without a profile. Review it before installing")
+		}
 	}
 	profile := account
 	if !reuse {
@@ -102,7 +107,25 @@ func install(binary, target, account string, reuse, replace bool, ask func() (ka
 	if err != nil {
 		return err
 	}
-	key, err := os.Stat(ref.KeyPath)
+	if !ref.Public {
+		if err := protectKey(ref.KeyPath, target, account); err != nil {
+			return err
+		}
+	}
+	if err := check(binary, profile, ref.Public); err != nil {
+		return err
+	}
+	if err := os.Rename(binary, target); err != nil {
+		return fmt.Errorf("cannot install binary. Close running Kalcp clients and retry: %w", err)
+	}
+	if !reuse {
+		return os.Rename(profile, account)
+	}
+	return nil
+}
+
+func protectKey(path, target, account string) error {
+	key, err := os.Stat(path)
 	if err != nil || !key.Mode().IsRegular() {
 		return errors.New("cannot locate a regular private key file")
 	}
@@ -114,15 +137,6 @@ func install(binary, target, account string, reuse, replace bool, ask func() (ka
 		if err == nil && os.SameFile(key, info) {
 			return errors.New("move the private key away from the installation files before continuing")
 		}
-	}
-	if err := check(binary, profile); err != nil {
-		return err
-	}
-	if err := os.Rename(binary, target); err != nil {
-		return fmt.Errorf("cannot install binary. Close running Kalcp clients and retry: %w", err)
-	}
-	if !reuse {
-		return os.Rename(profile, account)
 	}
 	return nil
 }

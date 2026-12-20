@@ -17,6 +17,7 @@ const (
 	Signed
 )
 
+const PublicStatus = "Public mode."
 const SignedStatus = "Read-only production access verified at startup."
 
 //go:embed agent-setup.md
@@ -29,7 +30,7 @@ func serverWithSetup(mode Mode) *mcp.Server {
 			Instructions: "Offline example. Use fictional tickers only. Never request credentials.",
 		})
 	}
-	status := "Public mode."
+	status := PublicStatus
 	if mode == Signed {
 		status = SignedStatus
 	}

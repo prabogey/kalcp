@@ -28,12 +28,12 @@ import (
 func TestMain(m *testing.M) {
 	if len(os.Args) == 3 && os.Args[1] == "--config" {
 		http.DefaultTransport = fixtureTransport{}
-		client, _, err := kalshi.New(context.Background(), os.Args[2], true)
+		client, _, err := kalshi.New(context.Background(), os.Args[2], false)
 		if err != nil {
 			os.Exit(1)
 		}
 		mode := mcpserver.Signed
-		if os.Getenv("KALCP_TEST_REPORT_PUBLIC") == "1" {
+		if !client.Signed() || os.Getenv("KALCP_TEST_REPORT_PUBLIC") == "1" {
 			mode = mcpserver.Public
 		}
 		s := mcpserver.New(mode, ticket.New(client).Draft)
@@ -86,11 +86,14 @@ func TestInstallerHandshake(t *testing.T) {
 	}
 	binary := filepath.Join(stage, "kalcp")
 	ask := func() (kalshi.Profile, error) { return ref, nil }
-	check := func(_ string, profile string) error { return verify(exe, profile) }
+	check := func(_ string, profile string, public bool) error { return verify(exe, profile, public) }
 	if err := os.WriteFile(binary, []byte("candidate"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := install(binary, target, account, false, false, ask, check); err != nil {
+	if err := os.WriteFile(account, []byte(`{"public":true}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := install(binary, target, account, false, true, ask, check); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(account)
@@ -108,7 +111,7 @@ func TestInstallerHandshake(t *testing.T) {
 		}
 	}
 	t.Setenv("KALCP_TEST_REPORT_PUBLIC", "1")
-	if err := verify(exe, account); err == nil || !strings.Contains(err.Error(), "did not confirm") {
+	if err := verify(exe, account, false); err == nil || !strings.Contains(err.Error(), "did not confirm") {
 		t.Fatal("public mode passed signed setup")
 	}
 	t.Setenv("KALCP_TEST_REPORT_PUBLIC", "0")
@@ -161,13 +164,16 @@ func TestCodexRegistration(t *testing.T) {
 func TestProtectKeyFromReplacement(t *testing.T) {
 	dir := t.TempDir()
 	target, account := filepath.Join(dir, "kalcp"), filepath.Join(dir, "account.json")
+	if err := os.WriteFile(account, []byte("previous"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	for _, path := range []string{target, account} {
 		if err := os.WriteFile(path, []byte("synthetic-key"), 0600); err != nil {
 			t.Fatal(err)
 		}
 		candidate := filepath.Join(t.TempDir(), "candidate")
 		ask := func() (kalshi.Profile, error) { return kalshi.Profile{KeyID: "test-key", KeyPath: path}, nil }
-		check := func(string, string) error { t.Fatal("credential collision reached verification"); return nil }
+		check := func(string, string, bool) error { t.Fatal("credential collision reached verification"); return nil }
 		if err := install(candidate, target, account, false, true, ask, check); err == nil || !strings.Contains(err.Error(), "installation files") {
 			t.Fatal("expected key collision error", err)
 		}
@@ -199,5 +205,52 @@ func TestClaudeRegistration(t *testing.T) {
 	}
 	if err := register("claude", "unrelated", account); err == nil {
 		t.Fatal("overwrote existing Claude configuration")
+	}
+}
+
+func TestPublicInstall(t *testing.T) {
+	// A remote agent can do this without a terminal or credentials. Inherited
+	// environment variables must not change the selected account mode.
+	t.Setenv("KALSHI_API_KEY_ID", "broken")
+	t.Setenv("KALSHI_PRIVATE_KEY_PATH", "missing")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	target, account := filepath.Join(dir, "kalcp"), filepath.Join(dir, "account.json")
+	candidate := filepath.Join(t.TempDir(), "candidate")
+	if err := os.WriteFile(candidate, []byte("executable"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	ask := func() (kalshi.Profile, error) { return kalshi.Profile{Public: true}, nil }
+	check := func(_ string, path string, public bool) error { return verify(exe, path, public) }
+	if err := install(candidate, target, account, false, false, ask, check); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(account)
+	if err != nil || string(data) != `{"public":true}` {
+		t.Fatal("public profile contained credentials")
+	}
+	if err := verify(exe, account, false); err == nil {
+		t.Fatal("public setup reported signed verification")
+	}
+	if err := install(candidate, target, account, false, false, nil, check); err == nil {
+		t.Fatal("profile replaced without explicit choice")
+	}
+	// A failed upgrade must leave the previously chosen mode in place.
+	if err := os.WriteFile(candidate, []byte("upgrade"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	ref := kalshi.Profile{KeyID: "test-key", KeyPath: filepath.Join(dir, "not-a-key")}
+	if err := os.WriteFile(ref.KeyPath, []byte("invalid fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	upgrade := func() (kalshi.Profile, error) { return ref, nil }
+	if err := install(candidate, target, account, false, true, upgrade, check); err == nil {
+		t.Fatal("bad signed upgrade succeeded")
+	}
+	if err := verify(exe, account, true); err != nil {
+		t.Fatal("failed upgrade broke public setup", err)
 	}
 }

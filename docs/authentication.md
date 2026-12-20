@@ -4,7 +4,7 @@
 
 The live server supports unsigned market reads and optional production authentication. The offline example never loads keys. An existing connector's login is separate from the credentials used by this process.
 
-Use the [local installer](installation.md) for signed access. The installer runs interactively in a private terminal and registers the executable with `--config` and the absolute path to your local profile. The profile stores the key ID and file path. With this flag, a missing or invalid profile stops startup. Environment credentials are ignored.
+Use the [installer](installation.md) on the computer or workspace running Kalcp. A `--public` installation needs no key. For signed access, omit `--public`. The installer runs interactively in a private terminal and registers the executable with `--config` and the absolute path to your local profile. The signed profile stores the key ID and file path. With this flag, a missing or invalid profile stops startup. Environment credentials are ignored.
 
 Manual connections can use the [client setup guide](setup.md). Without a profile or credential variables, the live server makes unsigned public reads.
 
@@ -16,7 +16,7 @@ Manual connections can use the [client setup guide](setup.md). Without a profile
 
 ### Private client settings
 
-A trusted local client can supply `KALSHI_API_KEY_ID` and `KALSHI_PRIVATE_KEY_PATH` directly to its child process. The [optional Claude Code plugin](setup.md#claude-code) provides a masked ID field and local file picker. Keep the file in place after selecting it. Inline private keys are unsupported.
+A trusted local client can supply `KALSHI_API_KEY_ID` and `KALSHI_PRIVATE_KEY_PATH` directly to its child process. A secret manager can provide a file mounted with owner-only permissions and these two bindings to the server process. Use the plain executable without `--config` for this method. The [optional Claude Code plugin](setup.md#claude-code) provides a masked ID field and local file picker. Keep the file in place after selecting it. Inline private keys are unsupported.
 
 ### Private local launcher
 
