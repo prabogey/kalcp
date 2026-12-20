@@ -1,4 +1,4 @@
-package main
+package kalshi
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"golang.org/x/time/rate"
 )
 
-var errLimited = errors.New("Kalshi rate limit reached. Wait before trying again")
+var ErrLimited = errors.New("Kalshi rate limit reached. Wait before trying again")
 
 // Shared by concurrent calls in one server. Reserve at least half the nominal
 // default-cost read budget for other clients, and never burst or auto-retry.
@@ -42,7 +42,7 @@ func (t *throttle) wait(ctx context.Context) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if time.Now().Before(t.until) {
-		return errLimited
+		return ErrLimited
 	}
 	return nil
 }

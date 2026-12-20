@@ -1,4 +1,4 @@
-module kalshi-ticket
+module github.com/prabogey/kalcp
 
 go 1.25.0
 

@@ -1,4 +1,4 @@
-package main
+package kalshi
 
 import (
 	"bytes"
@@ -33,7 +33,7 @@ var (
 	errConfig  = errors.New("set both KALSHI_API_KEY_ID and KALSHI_PRIVATE_KEY_PATH (absolute file path)")
 	errKey     = errors.New("expected one unencrypted Ed25519 or 2048-bit RSA private key in PEM format")
 	errScope   = errors.New("could not verify read-only access. Use a dedicated production API key with only the read scope")
-	errAuth    = errors.New("Kalshi authentication failed. Check the production key, read permission and system clock")
+	ErrAuth    = errors.New("Kalshi authentication failed. Check the production key, read permission and system clock")
 )
 
 // The only credential source is the local process. Never take secrets or
@@ -93,7 +93,7 @@ func loadCredentials() (*credentials, error) {
 	return nil, errKey
 }
 
-// Sign only the fixed-origin GET assembled in exchange.get, after pacing.
+// Sign only the fixed-origin GET assembled in Client.get, after pacing.
 // Kalshi excludes query parameters from the pre-sign text.
 func (c *credentials) sign(req *http.Request, now time.Time) error {
 	stamp := strconv.FormatInt(now.UnixMilli(), 10)
@@ -106,7 +106,7 @@ func (c *credentials) sign(req *http.Request, now time.Time) error {
 	}
 	sig, err := c.key.Sign(rand.Reader, message, opts)
 	if err != nil {
-		return errAuth
+		return ErrAuth
 	}
 	req.Header.Set("KALSHI-ACCESS-KEY", c.id)
 	req.Header.Set("KALSHI-ACCESS-TIMESTAMP", stamp)
@@ -114,7 +114,8 @@ func (c *credentials) sign(req *http.Request, now time.Time) error {
 	return nil
 }
 
-type accountLimits struct {
+// Limits contains only the read budget and tier needed for startup.
+type Limits struct {
 	Tier string `json:"usage_tier"`
 	Read struct {
 		Rate     int `json:"refill_rate"`
@@ -124,8 +125,8 @@ type accountLimits struct {
 
 // Public market responses can succeed even with invalid credentials. Verify
 // permissions and budget once per authenticated process before serving MCP.
-func (x exchange) checkAuth(ctx context.Context) (accountLimits, error) {
-	var limits accountLimits
+func (x *Client) checkAuth(ctx context.Context) (Limits, error) {
+	var limits Limits
 	if x.auth == nil {
 		return limits, errConfig
 	}

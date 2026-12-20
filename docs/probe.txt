@@ -1,7 +1,0 @@
-> {"jsonrpc": "2.0", "method": "initialize", "params": {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "raw", "version": "1"}}, "id": 1}
-< {"jsonrpc":"2.0","id":1,"result":{"capabilities":{"logging":{},"tools":{"listChanged":true}},"protocolVersion":"2025-11-25","serverInfo":{"name":"probe","version":"0"}}}
-> {"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}}
-> {"jsonrpc": "2.0", "method": "tools/list", "params": {}, "id": 2}
-< {"jsonrpc":"2.0","id":2,"result":{"ttlMs":0,"cacheScope":"public","tools":[{"inputSchema":{"type":"object","properties":{"ticker":{"type":"string"}},"required":["ticker"],"additionalProperties":false},"name":"echo_ticker","outputSchema":{"type":"object","properties":{"ticker":{"type":"string"}},"required":["ticker"],"additionalProperties":false}}]}}
-> {"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "echo_ticker", "arguments": {"ticker": "KXPRESPERSON-28-JOSS"}}, "id": 3}
-< {"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"{\"ticker\":\"KXPRESPERSON-28-JOSS\"}"}],"structuredContent":{"ticker":"KXPRESPERSON-28-JOSS"}}}

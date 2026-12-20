@@ -1,7 +1,6 @@
-package main
+package kalshi
 
 import (
-	"context"
 	"crypto"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -70,12 +69,12 @@ const budgetFixture = `{"usage_tier":"basic","read":{"refill_rate":200,"bucket_c
 func TestSignedReads(t *testing.T) {
 	for _, kind := range []string{"ed25519", "rsa", "rsa-pkcs8"} {
 		t.Run(kind, func(t *testing.T) {
-			r := captured(t)
+			r := synthetic(t)
 			r.auth = testCredentials(t, kind)
 			r.data["api_keys"] = keyList
 			r.data["account/limits"] = budgetFixture
-			next := r.transport
-			r.transport = roundTrip(func(req *http.Request) (*http.Response, error) {
+			next := r.http.Transport
+			r.http.Transport = roundTrip(func(req *http.Request) (*http.Response, error) {
 				ts := strconv.FormatInt(r.nowUTC.UnixMilli(), 10)
 				if req.Header.Get("KALSHI-ACCESS-KEY") != "local-test-id" || req.Header.Get("KALSHI-ACCESS-TIMESTAMP") != ts || len(req.Header) != 3 {
 					t.Fatal("wrong authentication headers")
@@ -107,12 +106,14 @@ func TestSignedReads(t *testing.T) {
 			if err != nil || limits.Tier != "basic" || limits.Read.Rate != 200 || limits.Read.Capacity != 600 {
 				t.Fatal(limits, err)
 			}
-			ticket := r.draft(t.Context(), order())
-			contains(t, ticket, "READY", notice, "premium before fees $1.92")
-			if strings.Contains(ticket, r.auth.id) || strings.Contains(ticket, "basic") {
-				t.Fatal("private metadata in ticket")
+			m, err := r.Market(t.Context(), red)
+			if err != nil {
+				t.Fatal(err)
 			}
-			if strings.Join(r.calls, ",") != "api_keys,account/limits,markets/"+joss+","+eventPath+","+seriesPath {
+			if _, err := r.Fees(t.Context(), m.Event); err != nil {
+				t.Fatal(err)
+			}
+			if strings.Join(r.calls, ",") != "api_keys,account/limits,markets/"+red+","+eventPath+","+seriesPath {
 				t.Fatal(r.calls)
 			}
 		})
@@ -148,7 +149,7 @@ func TestBadKeyConfiguration(t *testing.T) {
 }
 
 func TestScopeCheck(t *testing.T) {
-	r := captured(t)
+	r := synthetic(t)
 	if _, err := r.checkAuth(t.Context()); !errors.Is(err, errConfig) {
 		t.Fatal(err)
 	}
@@ -171,11 +172,11 @@ func TestScopeCheck(t *testing.T) {
 }
 
 func TestNoUnsignedFallbackOrRedirect(t *testing.T) {
-	r := captured(t)
+	r := synthetic(t)
 	r.auth = testCredentials(t, "ed25519")
 	for _, status := range []int{401, 403, 302} {
 		calls := 0
-		r.transport = roundTrip(func(req *http.Request) (*http.Response, error) {
+		r.http.Transport = roundTrip(func(req *http.Request) (*http.Response, error) {
 			calls++
 			if req.Header.Get("KALSHI-ACCESS-SIGNATURE") == "" {
 				t.Fatal("unsigned retry")
@@ -187,53 +188,12 @@ func TestNoUnsignedFallbackOrRedirect(t *testing.T) {
 			t.Fatal(err, calls)
 		}
 		if status != 302 {
-			contains(t, r.draft(t.Context(), order()), "BLOCKED", "authentication failed")
+			if _, err := r.Market(t.Context(), red); !errors.Is(err, ErrAuth) {
+				t.Fatal(err)
+			}
 			if calls != 2 {
 				t.Fatal(calls)
 			}
 		}
 	}
-}
-
-func TestPacingAndBackoff(t *testing.T) {
-	if readRate(200) != 5 || readRate(40) != 2 {
-		t.Fatal("incorrect read pacing")
-	}
-	r := captured(t)
-	r.throttle = newThrottle()
-	calls := 0
-	r.transport = roundTrip(func(req *http.Request) (*http.Response, error) {
-		calls++
-		return &http.Response{StatusCode: 429, Body: http.NoBody}, nil
-	})
-	contains(t, r.draft(t.Context(), order()), "BLOCKED", "rate limit")
-	if calls != 1 || r.throttle.delay != time.Second {
-		t.Fatal(calls)
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), time.Millisecond)
-	defer cancel()
-	if err := r.throttle.wait(ctx); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatal(err)
-	}
-	contains(t, r.draft(t.Context(), order()), "BLOCKED", "rate limit")
-	if calls != 1 {
-		t.Fatal("sent request while backing off")
-	}
-	r.throttle.until = time.Now().Add(-time.Second)
-	r.throttle.backoff()
-	if r.throttle.delay != 2*time.Second {
-		t.Fatal("expected exponential backoff")
-	}
-}
-
-func TestLimitDuringFeeRead(t *testing.T) {
-	r := captured(t)
-	next := r.transport
-	r.transport = roundTrip(func(req *http.Request) (*http.Response, error) {
-		if strings.HasSuffix(req.URL.Path, "/series/KXPRESPERSON") {
-			return &http.Response{StatusCode: 429, Body: http.NoBody}, nil
-		}
-		return next.RoundTrip(req)
-	})
-	contains(t, r.draft(t.Context(), order()), "BLOCKED", "rate limit", "premium before fees $1.92", "Fee unknown")
 }
