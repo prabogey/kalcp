@@ -104,7 +104,7 @@ The helper detects Codex and Claude Code through session markers and available c
 | Situation | Agent response |
 | --- | --- |
 | Phone disconnects or the build directory disappears | Rejoin the same host and user. Rebuild if needed. Check status. Repeat key preparation to show the same public key. |
-| Pending key missing or damaged | Confirm the original host and ask whether to start over. If confirmed, use `--cancel`, repeat preparation and register the new public key. Revoke any abandoned registration at Kalshi. |
+| Pending key missing or damaged | Confirm the original host and ask whether to start over. Explain that any unrecognized record will be preserved in a new private backup directory. If confirmed, use `--cancel --start-over`, repeat preparation and register the new public key. Revoke any abandoned registration at Kalshi. |
 | User cancels while connecting | Release the private input and run `--cancel`. Leave the existing profile in place. |
 | Key ID rejected | Check the host clock and production account. Offer the private field again and retry finish. Never request a screenshot. |
 | Additional permissions or no Read option | Stop signed setup. Only a dedicated Read key qualifies. Keep the prior mode. |

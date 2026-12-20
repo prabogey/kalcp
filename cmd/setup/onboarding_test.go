@@ -22,7 +22,7 @@ func TestSetupActions(t *testing.T) {
 	if err != nil || o.action != "status" || o.client != "auto" {
 		t.Fatal("default should only inspect")
 	}
-	for _, args := range [][]string{{"--install", "--public"}, {"--install", "--secret-stdin"}, {"--reuse", "--replace"}, {"--finish", "--prepare-key"}, {"--finish"}, {"--cancel", "--attempt", "stale"}, {"--key-id", "synthetic-secret"}, {"--finish", "synthetic-secret"}, {"--replace"}} {
+	for _, args := range [][]string{{"--install", "--public"}, {"--public", "--start-over"}, {"--install", "--secret-stdin"}, {"--reuse", "--replace"}, {"--finish", "--prepare-key"}, {"--finish"}, {"--cancel", "--attempt", "stale"}, {"--key-id", "synthetic-secret"}, {"--finish", "synthetic-secret"}, {"--replace"}} {
 		if _, err := parse(args); err != errOptions {
 			t.Fatal("accepted ambiguous or sensitive arguments")
 		}
@@ -140,6 +140,12 @@ func fixtureRun(t *testing.T, dir, client, action, id string, replace bool, f *f
 		paths.keys = f.keys
 	}
 	o := options{action: action, replace: replace}
+	if action == "start-over" {
+		o, err = parse([]string{"--cancel", "--start-over"})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	if action == "finish" {
 		o.attempt = f.attempt
 	}
@@ -312,7 +318,7 @@ func TestManagedKeySafety(t *testing.T) {
 			t.Fatal("used linked key")
 		}
 	}
-	if err := os.WriteFile(filepath.Join(dir, "pending"), []byte(strings.Repeat("../", 10)+"xx"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "pending"), []byte(markerPrefix+strings.Repeat("../", 10)+"xx"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pendingKey(dir, true, kalshi.Profile{}); err != errPending {
@@ -518,7 +524,11 @@ func TestCancelAndRestartDamagedSetup(t *testing.T) {
 					t.Fatal("damaged key reused")
 				}
 			}
-			if _, err := fixtureRun(t, dir, "codex", "cancel", "", false, f); err != nil {
+			cancel := "cancel"
+			if damage != "cancelled" {
+				cancel = "start-over"
+			}
+			if _, err := fixtureRun(t, dir, "codex", cancel, "", false, f); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := fixtureRun(t, dir, "codex", "finish", "test-key", true, f); err != errPending {
@@ -540,5 +550,44 @@ func TestCancelAndRestartDamagedSetup(t *testing.T) {
 				t.Fatal("lost active key")
 			}
 		})
+	}
+}
+
+func TestUnrecognizedPendingFileSurvives(t *testing.T) {
+	for _, contents := range []string{"keep me", strings.Repeat("a", 32), markerPrefix + strings.Repeat("x", 32)} {
+		dir := privateStage(t)
+		marker := filepath.Join(dir, "pending")
+		if err := os.WriteFile(marker, []byte(contents), 0600); err != nil {
+			t.Fatal(err)
+		}
+		f := &fakeClient{t: t, entry: command{Command: "other"}}
+		if _, err := fixtureRun(t, dir, "codex", "public", "", false, f); err != errConflict {
+			t.Fatal("expected conflict")
+		}
+		f.entry = command{}
+		for _, action := range []string{"public", "cancel"} {
+			if _, err := fixtureRun(t, dir, "codex", action, "", false, f); err != nil {
+				t.Fatal(err)
+			}
+			if b, err := os.ReadFile(marker); err != nil || string(b) != contents {
+				t.Fatal("changed unrelated file")
+			}
+		}
+		if _, err := fixtureRun(t, dir, "codex", "prepare-key", "", false, f); err != errPending {
+			t.Fatal("accepted unrelated file")
+		}
+		if _, err := fixtureRun(t, dir, "codex", "start-over", "", false, f); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := fixtureRun(t, dir, "codex", "prepare-key", "", false, f); err != nil {
+			t.Fatal(err)
+		}
+		saved, err := filepath.Glob(filepath.Join(dir, ".preserved-*", "pending"))
+		if err != nil || len(saved) != 1 {
+			t.Fatal("missing recovery copy")
+		}
+		if b, err := os.ReadFile(saved[0]); err != nil || string(b) != contents {
+			t.Fatal("changed recovery copy")
+		}
 	}
 }

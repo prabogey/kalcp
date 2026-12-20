@@ -76,22 +76,66 @@ func (p setupPaths) secureKeys(create bool) error {
 	return secureDirectory(p.keys)
 }
 
-// Clear only the small setup pointer. Never delete its target or an
-// existing account key, including through a hard link.
-func cancelPending(dir string, current kalshi.Profile) error {
+// Older installations did not reserve the name "pending". Only the exact,
+// private, versioned record written by setup is safe to remove automatically.
+const markerPrefix = "kalcp-pending-v1:"
+
+func readMarker(marker string, info os.FileInfo) (string, error) {
+	if !info.Mode().IsRegular() || info.Size() != int64(len(markerPrefix)+32) {
+		return "", errPending
+	}
+	if !privateFile(marker, info) {
+		return "", errPrivate
+	}
+	data, err := os.ReadFile(marker)
+	if err != nil {
+		return "", errPrivate
+	}
+	id, ok := strings.CutPrefix(string(data), markerPrefix)
+	if !ok || len(id) != 32 {
+		return "", errPending
+	}
+	if _, err := hex.DecodeString(id); err != nil {
+		return "", errPending
+	}
+	return id, nil
+}
+
+func cancelPending(dir string, current kalshi.Profile, startOver bool) error {
 	marker := filepath.Join(dir, "pending")
 	info, err := os.Lstat(marker)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	if err != nil || !info.Mode().IsRegular() || info.Size() > 32 {
-		return errPending
+	if err != nil {
+		return errPrivate
+	}
+	_, err = readMarker(marker, info)
+	if err == errPending && !startOver {
+		// The file is not a usable authorization. Public mode and normal
+		// cancellation must leave unrelated files in their original place.
+		return nil
+	}
+	if err != nil && (err != errPending || !info.Mode().IsRegular()) {
+		return err
 	}
 	if current.KeyPath != "" {
-		key, err := os.Stat(current.KeyPath)
-		if (err == nil && os.SameFile(info, key)) || (err != nil && !errors.Is(err, os.ErrNotExist)) {
+		key, statErr := os.Stat(current.KeyPath)
+		if (statErr == nil && os.SameFile(info, key)) || (statErr != nil && !errors.Is(statErr, os.ErrNotExist)) {
 			return errPrivate
 		}
+	}
+	if err == errPending {
+		// Explicit recovery only. Quarantine a damaged or ambiguous file
+		// without guessing its contents or replacing an earlier backup.
+		backup, e := os.MkdirTemp(dir, ".preserved-")
+		if e != nil {
+			return errPrivate
+		}
+		if os.Rename(marker, filepath.Join(backup, "pending")) != nil {
+			return errPrivate
+		}
+		return nil
 	}
 	if os.Remove(marker) != nil {
 		return errPrivate
@@ -111,17 +155,11 @@ func pendingKey(dir string, create bool, current kalshi.Profile) (string, error)
 	marker := filepath.Join(dir, "pending")
 	info, err := os.Lstat(marker)
 	if err == nil {
-		if !info.Mode().IsRegular() || info.Size() != 32 || !privateFile(marker, info) {
-			return "", errPending
+		id, err := readMarker(marker, info)
+		if err != nil {
+			return "", err
 		}
-		id, err := os.ReadFile(marker)
-		if err != nil || len(id) != 32 {
-			return "", errPending
-		}
-		if _, err := hex.DecodeString(string(id)); err != nil {
-			return "", errPending
-		}
-		path := keyPath(dir, string(id))
+		path := keyPath(dir, id)
 		if current.KeyPath != path {
 			return path, nil
 		}
@@ -157,7 +195,7 @@ func pendingKey(dir string, create bool, current kalshi.Profile) (string, error)
 	if err := writePrivate(path, data); err != nil {
 		return "", errPrivate
 	}
-	if err := writePrivate(marker, []byte(id)); err != nil {
+	if err := writePrivate(marker, []byte(markerPrefix+id)); err != nil {
 		os.Remove(path)
 		return "", errPrivate
 	}

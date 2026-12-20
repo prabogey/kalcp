@@ -32,8 +32,8 @@ var (
 )
 
 type options struct {
-	client, action, attempt     string
-	replace, bundle, secretPipe bool
+	client, action, attempt                string
+	replace, bundle, secretPipe, startOver bool
 }
 
 func parse(args []string) (options, error) {
@@ -42,6 +42,7 @@ func parse(args []string) (options, error) {
 	// Invalid arguments may themselves contain credentials.
 	flags.SetOutput(io.Discard)
 	flags.StringVar(&o.client, "client", "auto", "auto, codex, claude or json")
+	flags.BoolVar(&o.startOver, "start-over", false, "allow preserving a damaged setup record separately with --cancel")
 	flags.BoolVar(&o.replace, "replace", false, "confirm changing an existing signed profile")
 	flags.BoolVar(&o.bundle, "bundle", false, "use the server built alongside this helper by the preparation script")
 	flags.StringVar(&o.attempt, "attempt", "", "public key fingerprint from the current setup request")
@@ -65,6 +66,9 @@ func parse(args []string) (options, error) {
 		o.action = "status"
 	}
 	if (o.attempt != "") != (o.action == "finish") || (o.secretPipe && o.action != "finish") {
+		return o, errOptions
+	}
+	if o.startOver && o.action != "cancel" {
 		return o, errOptions
 	}
 	if o.replace && o.action != "public" && o.action != "prepare-key" && o.action != "finish" {
@@ -236,20 +240,23 @@ func run(o options, r *result, paths setupPaths, id string, buildServer func(str
 			return err
 		}
 	}
-	if o.action == "public" || o.action == "cancel" {
-		if err := cancelPending(paths.keys, current); err != nil {
+	if o.action == "cancel" {
+		if err := cancelPending(paths.keys, current, o.startOver); err != nil {
 			return err
 		}
-		if o.action == "cancel" {
-			r.Next = "I cancelled the pending connection. Your saved access and key files are unchanged."
-			return nil
-		}
+		r.Next = "I cancelled the pending connection. Your saved access and key files are unchanged."
+		return nil
 	}
 
 	server := command{target, []string{"--config", account}}
 	apply, err := registration(cli, r.Client, server)
 	if err != nil {
 		return err
+	}
+	if o.action == "public" {
+		if err := cancelPending(paths.keys, current, false); err != nil {
+			return err
+		}
 	}
 	ref := kalshi.Profile{Public: true}
 	if reuse {
@@ -305,7 +312,8 @@ func run(o options, r *result, paths setupPaths, id string, buildServer func(str
 		return err
 	}
 	if o.action == "finish" {
-		os.Remove(filepath.Join(paths.keys, "pending"))
+		// An interrupted cleanup is also handled on the next prepare.
+		_ = cancelPending(paths.keys, ref, false)
 	}
 	r.Mode = "signed"
 	if ref.Public {
