@@ -21,6 +21,7 @@ type command struct {
 var (
 	errConflict = errors.New("I found a different or disabled Kalcp connection. I left it alone. Choose another client or review that connection first")
 	errInspect  = errors.New("I couldn't confirm this client's Kalcp settings. Check that the client is available and retry")
+	errProject  = errors.New("Codex may have a project Kalcp entry that its CLI cannot see. Retry from the trusted project with the same Codex settings")
 	errRegister = errors.New("The client didn't confirm registration. Check client permissions and retry on the same host")
 )
 
@@ -92,7 +93,10 @@ func registered(cli clientCLI, client string, want command) (bool, error) {
 		}
 		for _, line := range strings.Split(string(diagnostic)+"\n"+string(data), "\n") {
 			line = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(line), "Error: "), ".")
-			if line == missing || (client == "claude" && line == "No MCP server named \"kalcp\". Run `claude mcp add` to add one") {
+			if client == "codex" && line == missing {
+				return false, checkCodexProject()
+			}
+			if client == "claude" && (line == missing || line == "No MCP server named \"kalcp\". Run `claude mcp add` to add one") {
 				return false, nil
 			}
 		}
@@ -100,10 +104,14 @@ func registered(cli clientCLI, client string, want command) (bool, error) {
 	}
 	if client == "codex" {
 		var saved struct {
-			Transport command `json:"transport"`
-			Enabled   bool    `json:"enabled"`
+			Transport     command  `json:"transport"`
+			Enabled       bool     `json:"enabled"`
+			EnabledTools  []string `json:"enabled_tools"`
+			DisabledTools []string `json:"disabled_tools"`
 		}
 		if json.Unmarshal(data, &saved) == nil && saved.Enabled &&
+			(saved.EnabledTools == nil || slices.Contains(saved.EnabledTools, "draft_buy_limit")) &&
+			!slices.Contains(saved.DisabledTools, "draft_buy_limit") &&
 			saved.Transport.Command == want.Command && slices.Equal(saved.Transport.Args, want.Args) {
 			return true, nil
 		}
@@ -139,13 +147,19 @@ func registration(cli clientCLI, client string, server command) (func() error, e
 	if client != "codex" && client != "claude" {
 		return nil, errInspect
 	}
-	if _, err := registered(cli, client, server); err != nil {
+	wasRegistered, err := registered(cli, client, server)
+	if err != nil {
 		return nil, err
 	}
 	return func() error {
 		exists, err := registered(cli, client, server)
 		if err != nil || exists {
 			return err
+		}
+		if wasRegistered {
+			// A project entry can disappear between inspection and activation.
+			// Never turn it into a new global registration.
+			return errInspect
 		}
 		args := []string{"mcp", "add"}
 		if client == "claude" {

@@ -12,7 +12,7 @@ Ask an assistant that can run commands on the computer where you use Codex or Cl
 
 > Install Kalcp from https://github.com/prabogey/kalcp
 
-**Agents should follow [AGENTS.md](AGENTS.md).** Your assistant prepares Kalcp, registers it and verifies its one drafting tool. Review any host approvals in chat. You need no terminal, developer tools or configuration edits.
+**Agents should follow [AGENTS.md](AGENTS.md).** On Apple silicon Macs, your assistant downloads the latest verified [canary release](docs/releases.md), registers Kalcp and checks its one drafting tool. Review host approvals in chat. You need no Go compiler, checkout or configuration edits.
 
 **Stay public** to draft tickets without signing in. A new default installation starts here. A repeat install keeps your existing access.
 
@@ -22,7 +22,7 @@ Ask an assistant that can run commands on the computer where you use Codex or Cl
 
 Kalcp opens a temporary setup tab on this computer. Copy the public key, register it in [Kalshi API Keys](https://kalshi.com/account/profile) with **Read** alone, then paste the **API Key ID** into Kalcp’s masked field. Never send it in chat. The private key stays on the computer. Select **Verify and connect**. After success you can close setup. Restart your client if an existing chat still shows public mode.
 
-Installation and runtime require a Mac, Windows or Linux computer. New account registration needs a graphical desktop and browser. Mobile installation and pairing are unavailable. See [examples and recovery](docs/installation.md) and [platform requirements](docs/distribution.md).
+Prebuilt downloads support Apple silicon Macs only. [Source preparation](docs/installation.md#source-preparation) remains available on macOS, Windows and Linux. New account registration needs a graphical desktop and browser. Mobile installation and pairing are unavailable. See [examples and recovery](docs/installation.md) and [platform requirements](docs/distribution.md).
 
 ### Draft a ticket
 
