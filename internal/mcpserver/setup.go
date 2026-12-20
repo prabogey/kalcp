@@ -6,6 +6,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/prabogey/kalcp/internal/buildinfo"
 )
 
 // Mode is the only account information available to the MCP adapter.
@@ -24,7 +25,7 @@ const SignedStatus = "Read-only production access verified at startup."
 var setupGuide string
 
 func serverWithSetup(mode Mode) *mcp.Server {
-	impl := &mcp.Implementation{Name: "kalcp", Version: "0.2.0"}
+	impl := &mcp.Implementation{Name: "kalcp", Version: buildinfo.ID()}
 	if mode == Offline {
 		return mcp.NewServer(impl, &mcp.ServerOptions{
 			Instructions: "Offline example. Use fictional tickers only. Never request credentials.",
@@ -34,6 +35,7 @@ func serverWithSetup(mode Mode) *mcp.Server {
 	if mode == Signed {
 		status = SignedStatus
 	}
+	status += buildinfo.Description()
 	s := mcp.NewServer(impl, &mcp.ServerOptions{
 		Instructions: status + " Manage setup through chat using https://github.com/prabogey/kalcp/blob/main/AGENTS.md. " +
 			"For optional signed reads, use --bundle --connect on the computer to open Kalcp's local setup tab and register its public key. " +
