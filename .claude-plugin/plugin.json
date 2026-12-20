@@ -1,0 +1,32 @@
+{
+  "name": "kalcp-readonly",
+  "version": "0.2.0",
+  "author": { "name": "Kalcp contributors" },
+  "repository": "https://github.com/prabogey/kalcp",
+  "description": "Optional signed reads for Kalshi buy-limit drafts. Use the standalone server for public mode.",
+  "network": { "hosts": ["external-api.kalshi.com"] },
+  "userConfig": {
+    "key_id": {
+      "type": "string",
+      "title": "Kalshi production API key ID",
+      "description": "Enter the ID of a dedicated key with only the read scope.",
+      "required": true,
+      "sensitive": true
+    },
+    "key_path": {
+      "type": "file",
+      "title": "Private key file",
+      "description": "Select the matching owner-only PEM file outside your project. Only the path is saved.",
+      "required": true
+    }
+  },
+  "mcpServers": {
+    "kalcp": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/kalcp",
+      "env": {
+        "KALSHI_API_KEY_ID": "${user_config.key_id}",
+        "KALSHI_PRIVATE_KEY_PATH": "${user_config.key_path}"
+      }
+    }
+  }
+}

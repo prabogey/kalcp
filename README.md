@@ -4,7 +4,7 @@ A local [Model Context Protocol](https://modelcontextprotocol.io/) server that t
 
 **Draft only. No order placed.** Kalcp has one read-only tool, `draft_buy_limit`. It checks the exchange's price grid, calculates the maximum premium and explains fee uncertainty. You decide whether to enter anything on Kalshi.
 
-[Try the demo](#try-the-demo) · [Connect a client](#connect-a-client) · [Tool reference](#tool-reference) · [Authentication](docs/authentication.md) · [Contributing](CONTRIBUTING.md)
+[Try the demo](#try-the-demo) · [Connect a client](#connect-a-client) · [Agent setup](docs/setup.md) · [Tool reference](#tool-reference) · [Authentication](docs/authentication.md) · [Contributing](CONTRIBUTING.md)
 
 ## Try the demo
 
@@ -65,7 +65,7 @@ Restart your client and confirm it lists `draft_buy_limit`. Try this prompt.
 
 To test ambiguity, compare `DEMO-RACE-RED` and `DEMO-RACE-BLUE`. The tool should ask you to choose before calculating a premium.
 
-**ChatGPT** requires a supported connection to the server. The JSON above is for clients that can start a local process. [OpenAI's connection guide](https://developers.openai.com/apps-sdk/deploy/connect-chatgpt/) describes Secure MCP Tunnel for eligible workspaces. Only local stdio has been tested. This repository includes no hosted endpoint.
+See the [agent setup guide](docs/setup.md) for Claude Code, Claude Desktop, Codex and other local stdio clients. Only local stdio has been tested. This repository includes no hosted endpoint.
 
 ## Using the live server
 
@@ -75,7 +75,13 @@ Review [Kalshi's Developer Agreement](https://kalshi.com/developer-agreement) an
 go build -o ./kalcp .
 ```
 
-Point your local client at the absolute path to `kalcp` instead of `kalcp-example`. The live binary uses production market data and accepts real market tickers. Leave both credential variables unset for unsigned public reads. For optional signed reads, follow the [read-only account setup](docs/authentication.md).
+Point your local client at the absolute path to `kalcp` instead of `kalcp-example`. The live binary uses production market data and accepts real market tickers. **Public reads need no keys.** For optional [signed reads](docs/authentication.md), choose the live server's **`setup` MCP prompt**. It takes no arguments and tells the agent the current mode. Clients without a prompt menu can use the [same instructions](internal/mcpserver/agent-setup.md).
+
+If your agent can install tools, give it this request.
+
+> Help me install [Kalcp](https://github.com/prabogey/kalcp) using its setup guide. Connect in public mode and confirm you can see `draft_buy_limit`. Ask whether I want signed read-only access. Let me enter the key ID and local file path privately on this computer. Never ask me to paste or attach keys here.
+
+### Draft a ticket
 
 - **Find the contract.** Use an available market search connector or supply the exact market ticker. Kalcp checks supplied candidates. It cannot discover alternatives omitted by the client.
 - **Check the draft.** Verify the outcome, side, quantity, limit, expiration and fees. Kalcp never rounds a limit or changes quantity. The scheduled close can move earlier.

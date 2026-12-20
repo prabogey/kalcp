@@ -48,6 +48,9 @@ func New(ctx context.Context, requireAuth bool) (*Client, Limits, error) {
 	return client, limits, nil
 }
 
+// Signed reports whether New verified credentials for this client.
+func (x *Client) Signed() bool { return x.auth != nil }
+
 func newHTTPClient(transport http.RoundTripper) *http.Client {
 	return &http.Client{
 		Transport:     transport,

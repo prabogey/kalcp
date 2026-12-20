@@ -10,26 +10,73 @@ import (
 	"github.com/prabogey/kalcp/internal/ticket"
 )
 
-func TestMCP(t *testing.T) {
+func connect(t *testing.T, srv *mcp.Server) *mcp.ClientSession {
+	t.Helper()
 	ctx := t.Context()
 	st, ct := mcp.NewInMemoryTransports()
-	d := ticket.New(sample.Source{})
-	calls := 0
-	srv := New(func(ctx context.Context, r ticket.Request) string {
-		calls++
-		return d.Draft(ctx, r)
-	})
 	ss, err := srv.Connect(ctx, st, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ss.Close()
+	t.Cleanup(func() { ss.Close() })
 	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
 	cs, err := client.Connect(ctx, ct, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer cs.Close()
+	t.Cleanup(func() { cs.Close() })
+	return cs
+}
+
+func TestSetupPrompt(t *testing.T) {
+	// Setup must never look up credentials or echo supplied values.
+	t.Setenv("KALSHI_API_KEY_ID", "test-id")
+	t.Setenv("KALSHI_PRIVATE_KEY_PATH", "test-path")
+	t.Setenv("KALSHI_PRIVATE_KEY_PEM", "test-secret")
+	for mode, status := range map[Mode]string{Public: "Public mode", Signed: "Read-only production access verified"} {
+		t.Run(status, func(t *testing.T) {
+			ctx := t.Context()
+			cs := connect(t, New(mode, ticket.New(sample.Source{}).Draft))
+			instructions := cs.InitializeResult().Instructions
+			list, err := cs.ListPrompts(ctx, nil)
+			if err != nil || len(list.Prompts) != 1 || list.Prompts[0].Name != "setup" || len(list.Prompts[0].Arguments) != 0 {
+				t.Fatal("expected one setup prompt without arguments", err)
+			}
+			prompt, err := cs.GetPrompt(ctx, &mcp.GetPromptParams{Name: "setup"})
+			if err != nil || len(prompt.Messages) != 1 || prompt.Messages[0].Role != "user" {
+				t.Fatal("missing setup instructions", err)
+			}
+			guide := prompt.Messages[0].Content.(*mcp.TextContent).Text
+			for _, want := range []string{status, "KALSHI_API_KEY_ID", "KALSHI_PRIVATE_KEY_PATH", "Never upload"} {
+				if !strings.Contains(instructions, want) || !strings.Contains(guide, want) {
+					t.Errorf("missing setup information: %s", want)
+				}
+			}
+			for _, secret := range []string{"test-id", "test-path", "test-secret"} {
+				if strings.Contains(instructions+guide, secret) {
+					t.Fatal("credential data in setup")
+				}
+			}
+			_, err = cs.GetPrompt(ctx, &mcp.GetPromptParams{Name: "setup", Arguments: map[string]string{"key": "test-secret"}})
+			if err == nil || strings.Contains(err.Error(), "test-secret") {
+				t.Fatal("setup accepted or echoed input")
+			}
+		})
+	}
+}
+
+func TestMCP(t *testing.T) {
+	ctx := t.Context()
+	d := ticket.New(sample.Source{})
+	calls := 0
+	cs := connect(t, New(Offline, func(ctx context.Context, r ticket.Request) string {
+		calls++
+		return d.Draft(ctx, r)
+	}))
+	init := cs.InitializeResult()
+	if init.Capabilities.Prompts != nil || !strings.Contains(init.Instructions, "Offline example") {
+		t.Fatal("offline demo should not offer credential setup")
+	}
 	list, err := cs.ListTools(ctx, nil)
 	if err != nil || len(list.Tools) != 1 || list.Tools[0].Name != "draft_buy_limit" || !list.Tools[0].Annotations.ReadOnlyHint {
 		t.Fatal(list, err)

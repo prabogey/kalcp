@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/prabogey/kalcp/internal/kalshi"
 	"github.com/prabogey/kalcp/internal/mcpserver"
 	"github.com/prabogey/kalcp/internal/ticket"
@@ -32,8 +31,12 @@ func main() {
 		fmt.Printf("Verified read-only access to Kalshi production. Tier %s, read refill %d tokens/s, capacity %d tokens.\n", limits.Tier, limits.Read.Rate, limits.Read.Capacity)
 		return
 	}
-	server := mcpserver.New(ticket.New(client).Draft)
-	if err := server.Run(ctx, &mcp.StdioTransport{}); err != nil && ctx.Err() == nil {
+	mode := mcpserver.Public
+	if client.Signed() {
+		mode = mcpserver.Signed
+	}
+	server := mcpserver.New(mode, ticket.New(client).Draft)
+	if err := server.Run(ctx, mcpserver.Stdio()); err != nil && ctx.Err() == nil {
 		log.Fatal(err)
 	}
 }

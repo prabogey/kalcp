@@ -28,9 +28,11 @@ type credentials struct {
 	key crypto.Signer
 }
 
+const maxKeySize = 16 << 10
+
 var (
 	validToken = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
-	errConfig  = errors.New("set both KALSHI_API_KEY_ID and KALSHI_PRIVATE_KEY_PATH (absolute file path)")
+	errConfig  = errors.New("set KALSHI_API_KEY_ID and KALSHI_PRIVATE_KEY_PATH (absolute file path) together")
 	errKey     = errors.New("expected one unencrypted Ed25519 or 2048-bit RSA private key in PEM format")
 	errScope   = errors.New("could not verify read-only access. Use a dedicated production API key with only the read scope")
 	ErrAuth    = errors.New("Kalshi authentication failed. Check the production key, read permission and system clock")
@@ -41,31 +43,30 @@ var (
 func loadCredentials() (*credentials, error) {
 	id, hasID := os.LookupEnv("KALSHI_API_KEY_ID")
 	path, hasPath := os.LookupEnv("KALSHI_PRIVATE_KEY_PATH")
+	if _, ok := os.LookupEnv("KALSHI_PRIVATE_KEY_PEM"); ok {
+		return nil, errors.New("unset KALSHI_PRIVATE_KEY_PEM and use an owner-only local key file")
+	}
 	if !hasID && !hasPath {
 		return nil, nil
 	}
-	if !validToken.MatchString(id) || !filepath.IsAbs(path) {
+	return readKey(id, path)
+}
+
+func readKey(id, path string) (*credentials, error) {
+	if !validToken.MatchString(id) {
 		return nil, errConfig
 	}
-	f, err := os.Open(path)
+	data, err := readKeyFile(path)
 	if err != nil {
-		return nil, errors.New("cannot open Kalshi private key file")
-	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		return nil, errKey
-	}
-	if runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0 {
-		return nil, errors.New("restrict the Kalshi private key file to its owner (chmod 600)")
-	}
-	const maxKey = 16 << 10
-	data, err := io.ReadAll(io.LimitReader(f, maxKey+1))
-	if err != nil || len(data) > maxKey {
-		return nil, errKey
+		return nil, err
 	}
 	defer clear(data)
-	block, rest := pem.Decode(data)
+	// pem.Decode skips arbitrary text before a block. Require exactly one key.
+	trimmed := bytes.TrimSpace(data)
+	if !bytes.HasPrefix(trimmed, []byte("-----BEGIN ")) || bytes.Count(trimmed, []byte("-----BEGIN ")) != 1 {
+		return nil, errKey
+	}
+	block, rest := pem.Decode(trimmed)
 	if block == nil || len(bytes.TrimSpace(rest)) > 0 {
 		return nil, errKey
 	}
@@ -91,6 +92,30 @@ func loadCredentials() (*credentials, error) {
 		}
 	}
 	return nil, errKey
+}
+
+func readKeyFile(path string) ([]byte, error) {
+	if !filepath.IsAbs(path) {
+		return nil, errConfig
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, errors.New("cannot open Kalshi private key file")
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, errKey
+	}
+	if runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0 {
+		return nil, errors.New("restrict the Kalshi private key file to its owner (chmod 600)")
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxKeySize+1))
+	if err != nil || len(data) > maxKeySize {
+		clear(data)
+		return nil, errKey
+	}
+	return data, nil
 }
 
 // Sign only the fixed-origin GET assembled in Client.get, after pacing.
