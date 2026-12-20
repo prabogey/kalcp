@@ -4,6 +4,7 @@ Kalcp is designed for one local user. The server speaks MCP over stdin and stdou
 
 - Use the [offline example](README.md#try-the-demo) when demonstrating the tool. It uses fictional markets and ignores credentials.
 - Keep keys outside the checkout. Never put a key, signature, account identifier or live API payload in a chat, issue, pull request or demo transcript. The `read` scope can access more data than Kalcp uses.
+- Enter the ID and key path yourself in a private terminal. Protect the installed `account.json` as account metadata. Setup stores only the executable and profile paths in the client entry. Keep credentials out of MCP requests, including the zero-argument `setup` prompt.
 - Treat market text as untrusted data. Check the exact market, rules and prices on the exchange yourself. A ready draft does not place, reserve or authorize an order.
 - A client can retain the prompt, tool arguments and result. Review client logging and data policies before using live data. See [the network boundary](docs/authentication.md#what-gets-sent) for the server's outbound requests.
 - If a key is exposed, revoke it through your account, create a replacement with only read permission, and restart the client. Removing a file from Git does not revoke a key or erase earlier commits.

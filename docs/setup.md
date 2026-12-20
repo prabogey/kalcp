@@ -1,10 +1,14 @@
 # Connect Kalcp to an agent
 
-Start without a key. Public mode can verify a market and draft a buy-limit ticket. Signing lets Kalshi apply the account's read budget when needed. It adds no tools or trading capabilities.
+**For a personal installation, use the [local installer](installation.md).** It handles the build, checks account access and registers your client or prints its settings. Skip the manual registration below if you already installed Kalcp. A duplicate registration can leave you connected to the wrong mode.
 
-Review [live data permissions](../README.md#using-the-live-server) before sending results to an AI client. For shared demos, use the [offline example](../README.md#connect-a-client) and point the client at `kalcp-example`. That binary ignores credentials and has no setup prompt.
+## Manual and unsigned connections
 
-## Build once
+For manual setup or unsigned access, follow the steps below. Public mode can verify a market and draft a buy-limit ticket. Signing lets Kalshi apply the account's read budget when needed. Both modes expose the same drafting tool.
+
+Review [live data permissions](../README.md#development-and-licensing) before sending results to an AI client. For shared demos, use the [offline example](../README.md#connect-the-offline-example-to-a-client). That binary ignores credentials and has no setup prompt.
+
+### Build once
 
 Install [Go 1.25 or later](https://go.dev/doc/install) and Git on the machine that will run the MCP server. From a terminal, run the following. If you already have the checkout, start in its root and run just the build.
 
@@ -14,7 +18,7 @@ cd kalcp
 go build -o kalcp .
 ```
 
-On Windows use `go build -o kalcp.exe .`. Replace the example paths below with the **absolute path** to the binary. The server speaks MCP over stdio and needs outbound HTTPS to `external-api.kalshi.com`. It has no web address. Leave all `KALSHI_*` credential variables unset for the first connection.
+On Windows use `go build -o kalcp.exe .`. Replace the example paths below with the **absolute path** to the binary. The server speaks MCP over stdio and needs outbound HTTPS to `external-api.kalshi.com`. It has no web address. Leave all `KALSHI_*` credential variables unset for a public connection.
 
 ## Choose a client
 

@@ -28,8 +28,8 @@ type Client struct {
 
 // New verifies optional credentials before returning a client. When requireAuth
 // is true, missing credentials are an error even for a public endpoint.
-func New(ctx context.Context, requireAuth bool) (*Client, Limits, error) {
-	auth, err := loadCredentials()
+func New(ctx context.Context, configPath string, requireAuth bool) (*Client, Limits, error) {
+	auth, err := credentialsFor(configPath)
 	if err != nil {
 		return nil, Limits{}, err
 	}

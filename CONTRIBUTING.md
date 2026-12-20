@@ -7,6 +7,7 @@ Use a local branch and keep changes focused. Start with the [offline example](RE
 | Location | Responsibility |
 | --- | --- |
 | [main.go](main.go) | Parse flags, initialize the client and run the stdio server. |
+| [cmd/setup](cmd/setup) | Build and verify a per-user installation and register the local MCP client. |
 | [internal/kalshi](internal/kalshi) | Authenticate, pace allowed GETs, verify response identity and read fee metadata. |
 | [internal/ticket](internal/ticket) | Resolve candidates, validate price bands, calculate premiums and fees and format drafts. |
 | [internal/mcpserver](internal/mcpserver) | Expose the read-only tool and validate its schema. |
@@ -31,10 +32,17 @@ python3 scripts/demo.py
 python3 scripts/notices.py --check
 ```
 
+The setup tests use disposable signing keys, fixture HTTP responses and a real MCP subprocess. If you have the corresponding CLIs on your PATH, you can also test registration in temporary client configurations.
+
+```sh
+KALCP_TEST_CODEX=1 go test -count=1 ./cmd/setup -run TestCodexRegistration
+KALCP_TEST_CLAUDE=1 go test -count=1 ./cmd/setup -run TestClaudeRegistration
+```
+
 After an intentional protocol or output change, regenerate the synthetic transcript with `python3 scripts/demo.py --jsonrpc > docs/transcript.txt` and review the changes. Retrieval timestamps vary.
 
 ## Licenses and review
 
-Contributions are under the [MIT License](LICENSE). Confirm that you can contribute the code. For dependency changes, run `python3 scripts/notices.py` and review [the generated notices](THIRD_PARTY_NOTICES.md). The script reads top-level LICENSE and NOTICE files for modules linked by the default Go build. Check nested packages, platform-specific files and additional attribution requirements separately. Include applicable notices with distributed binaries.
+Contributions are under the [MIT License](LICENSE). Confirm that you can contribute the code. For dependency changes, run `python3 scripts/notices.py` and review [the generated notices](THIRD_PARTY_NOTICES.md). The script reads top-level LICENSE and NOTICE files for modules linked by the server and installer builds. Check nested packages, platform-specific files and additional attribution requirements separately. Include applicable notices with distributed binaries.
 
 Before opening a pull request, run `git diff --check` and review staged files for keys, local paths, account identifiers and real market data. Describe what changed, how to reproduce it offline and which checks you ran. Follow the [security guidance](SECURITY.md) for sensitive findings.

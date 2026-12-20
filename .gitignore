@@ -13,3 +13,7 @@ coverage.out
 __pycache__/
 /kalcp-example
 /kalcp-example.exe
+account.json
+account.json.*
+/setup
+/setup.exe

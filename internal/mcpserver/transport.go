@@ -28,7 +28,7 @@ func (c safeConnection) Write(ctx context.Context, msg jsonrpc.Message) error {
 		var rpcErr *jsonrpc.Error
 		if errors.As(res.Error, &rpcErr) && rpcErr.Code == jsonrpc.CodeInvalidParams {
 			msg = &jsonrpc.Response{ID: res.ID, Error: &jsonrpc.Error{
-				Code: rpcErr.Code, Message: "Invalid parameters. The setup prompt takes no arguments.",
+				Code: rpcErr.Code, Message: "Invalid parameters. Check the request schema.",
 			}}
 		}
 	}

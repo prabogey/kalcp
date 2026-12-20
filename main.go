@@ -15,6 +15,7 @@ import (
 )
 
 func main() {
+	profile := flag.String("config", "", "use the read-only profile written by setup (absolute path)")
 	check := flag.Bool("check-auth", false, "verify production credentials, print the read budget and exit")
 	flag.Parse()
 	if flag.NArg() != 0 {
@@ -23,7 +24,12 @@ func main() {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
-	client, limits, err := kalshi.New(ctx, *check)
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "config" && *profile == "" {
+			log.Fatal("--config requires a profile path")
+		}
+	})
+	client, limits, err := kalshi.New(ctx, *profile, *check)
 	if err != nil {
 		log.Fatal(err)
 	}

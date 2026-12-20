@@ -4,13 +4,15 @@
 
 The live server supports unsigned market reads and optional production authentication. The offline example never loads keys. An existing connector's login is separate from the credentials used by this process.
 
-For unsigned reads leave the credential variables unset. To sign requests, follow the [client setup guide](setup.md) on the computer that runs Kalcp.
+Use the [local installer](installation.md) for signed access. The installer runs interactively in a private terminal and registers the executable with `--config` and the absolute path to your local profile. The profile stores the key ID and file path. With this flag, a missing or invalid profile stops startup. Environment credentials are ignored.
+
+Manual connections can use the [client setup guide](setup.md). Without a profile or credential variables, the live server makes unsigned public reads.
 
 ## Create a dedicated key
 
 1. Go to [Kalshi profile settings → API Keys](https://kalshi.com/account/profile). Obtain a dedicated **production** key with exactly the `read` scope. Save the key ID and matching private PEM when shown. Kalshi does not let you retrieve the private key again. The default scopes can include write access. If you cannot select read-only permissions, use a key explicitly provisioned with `scopes: ["read"]` or stay public. See [Kalshi's key guide](https://docs.kalshi.com/getting_started/api_keys).
 2. Use an unencrypted Ed25519 PKCS#8 key (recommended) or 2048-bit RSA PKCS#1 or PKCS#8 key, at most 16 KiB. Keep the private key outside the project. Even read-only keys can access sensitive account data.
-3. Set the ID and the absolute file path in a local, private settings dialog or use the launcher below. Never upload the private key or send credentials through chat, attachments, MCP forms, command arguments or logs.
+3. Enter the ID and absolute file path in setup. For manual connections use a private local settings dialog or the launcher below. Never upload the private key or send credentials through chat, attachments, MCP forms, command arguments or logs.
 
 ### Private client settings
 
@@ -38,11 +40,11 @@ Use the absolute launcher path as the client's command with no arguments. This a
 
 ### Verify, rotate or disconnect
 
-Run `kalcp --check-auth` privately with the same bindings if you have terminal access. It verifies the scope and read budget, prints the tier and limits, then exits. Leave the flag off the MCP command. Restart after any change and check for **Read-only production access verified at startup** in the setup prompt or initialization instructions.
+To recheck the installed account, run `"/absolute/path/to/kalcp" --config "/absolute/path/to/account.json" --check-auth` in a private terminal using the paths setup reported. For a manual connection run `kalcp --check-auth` with the same local credential bindings. It verifies the scope and read budget, prints the tier and limits, then exits. Leave the flag off the MCP command. Restart after any change and check for **Read-only production access verified at startup** in the setup prompt or initialization instructions.
 
 Incomplete settings, inline private keys, unsafe file permissions or failed checks stop startup before the prompt is available. Check the pair, permissions, scope and clock locally. Never send the PEM for troubleshooting. If exposed, revoke the key in Kalshi and replace it.
 
-To return to public mode, remove all credential bindings, switch back to the plain binary and restart. For a POSIX shell, use `unset KALSHI_API_KEY_ID KALSHI_PRIVATE_KEY_PATH KALSHI_PRIVATE_KEY_PEM`. Empty strings count as configured.
+To return to public mode, remove `--config` and its path from the client registration, remove all credential bindings, switch back to the plain binary and restart. For a POSIX shell, use `unset KALSHI_API_KEY_ID KALSHI_PRIVATE_KEY_PATH KALSHI_PRIVATE_KEY_PEM`. Empty strings count as configured.
 
 ## What gets sent
 
@@ -56,7 +58,7 @@ The live binary restricts GET requests to `https://external-api.kalshi.com/trade
 | Valid draft | `/events/{event_ticker}?exclude_markets=true` | Resolve the event's fee override and series. |
 | No override | `/series/{series_ticker}` | Read the parent fee type and multiplier. |
 
-A draft uses at most three application requests. At startup Kalcp reads the ID and a protected file path from the server's environment. It signs the timestamp, method and request path locally. Kalshi receives the key ID, timestamp and signature on signed GETs. The MCP setup instructions report only the mode. Neither the private key nor the user's limit, side, quantity or cap is sent to Kalshi. The MCP client receives the request and draft and may retain them.
+A draft uses at most three application requests. At startup Kalcp reads the ID and file path from the chosen local profile or process environment. It signs the timestamp, method and request path locally. Kalshi receives the key ID, timestamp and signature on signed GETs. The MCP setup instructions report only the mode. Neither the private key nor the user's limit, side, quantity or cap is sent to Kalshi. The MCP client receives the request and draft and may retain them.
 
 ## Troubleshooting
 
