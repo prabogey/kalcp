@@ -591,3 +591,18 @@ func TestUnrecognizedPendingFileSurvives(t *testing.T) {
 		}
 	}
 }
+
+func TestClaudeMissingEntry(t *testing.T) {
+	message := "No MCP server named \"kalcp\". Run `claude mcp add` to add one."
+	cli := func(string, ...string) ([]byte, []byte, error) { return nil, []byte(message), errors.New("missing") }
+	if found, err := registered(cli, "claude", command{}); err != nil || found {
+		t.Fatal("missed current Claude response")
+	}
+	if _, err := registered(cli, "codex", command{}); err != errInspect {
+		t.Fatal("wrong client accepted")
+	}
+	message = "unexpected " + message
+	if _, err := registered(cli, "claude", command{}); err != errInspect {
+		t.Fatal("ambiguous result accepted")
+	}
+}

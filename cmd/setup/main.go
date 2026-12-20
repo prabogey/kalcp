@@ -31,6 +31,7 @@ var (
 )
 
 type options struct {
+	desktop                                bool // Internal actions performed for --connect.
 	client, action, attempt                string
 	replace, bundle, secretPipe, startOver bool
 }
@@ -77,6 +78,7 @@ func parse(args []string) (options, error) {
 }
 
 type result struct {
+	DesktopKey   string             `json:"last_desktop_key,omitempty"`
 	Pending      bool               `json:"pending,omitempty"`
 	Busy         bool               `json:"busy,omitempty"`
 	Cancelled    bool               `json:"cancelled,omitempty"`
@@ -255,9 +257,10 @@ func execute(o options, r *result, paths setupPaths, id string, buildServer func
 	}
 	r.Mode = mode
 	if o.action == "status" {
-		if paths.keys != "" {
-			_, pendingErr := pendingKey(paths.keys, false, current)
+		if !o.desktop && paths.keys != "" {
+			pending, pendingErr := pendingKey(paths.keys, false, current)
 			r.Pending = pendingErr == nil
+			r.DesktopKey = desktopKeyState(paths.keys, current.KeyPath, pending)
 		}
 		return nil
 	}
@@ -316,6 +319,9 @@ func execute(o options, r *result, paths setupPaths, id string, buildServer func
 			r.PublicKey, err = publicKey(path)
 			if err != nil {
 				return err
+			}
+			if o.desktop {
+				return rememberDesktopKey(paths.keys, path)
 			}
 			resume := []string{"--finish", "--client", r.Client, "--attempt", fingerprint(r.PublicKey)}
 			if o.bundle {

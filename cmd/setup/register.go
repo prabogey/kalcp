@@ -91,7 +91,8 @@ func registered(cli clientCLI, client string, want command) (bool, error) {
 			missing = "No MCP server found with name: kalcp"
 		}
 		for _, line := range strings.Split(string(diagnostic)+"\n"+string(data), "\n") {
-			if strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(line), "Error: "), ".") == missing {
+			line = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(line), "Error: "), ".")
+			if line == missing || (client == "claude" && line == "No MCP server named \"kalcp\". Run `claude mcp add` to add one") {
 				return false, nil
 			}
 		}

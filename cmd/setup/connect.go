@@ -23,6 +23,7 @@ type connection struct {
 type action func(options, *result, string) error
 
 func connect(o options, r *result, act action, show func(connection) error) error {
+	o.desktop = true
 	o.action = "status"
 	if err := act(o, r, ""); err != nil {
 		return err

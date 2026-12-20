@@ -71,6 +71,7 @@ The helper detects Codex and Claude Code through session markers and available c
 | Situation | Agent response |
 | --- | --- |
 | Assistant or computer interrupted | On the same computer and account, rebuild if needed and run `--bundle --status`. If busy, wait. If signed, use `--reuse` to verify and repair registration without rotating. If still pending, resume the requested connection. |
+| Rotation result lost | Check `last_desktop_key` from `--status`. An active key means the last desktop attempt is saved. Confirm with `--reuse`. A pending key can resume with `--connect --replace` for a previously confirmed rotation. An inactive key was cancelled or superseded. Never infer rotation from signed mode alone or repeat a completed rotation. |
 | Setup tab closed, refreshed or timed out | Ask for `--connect` again. The pending public key survives. The input window lasts 15 minutes. Never navigate back to a stored setup URL. |
 | No desktop, default browser or loopback access | Keep current access. Resume on the computer’s graphical desktop. Never forward a port or ask for the ID in chat. |
 | Pending key missing or damaged | Confirm the original host and ask whether to start over. Explain that any unrecognized record will be preserved in a new private backup directory. If confirmed, use `--cancel --start-over`, repeat preparation and register the new public key. Revoke any abandoned registration at Kalshi. |

@@ -501,3 +501,65 @@ func TestSignedOnlyJSONAndRecovery(t *testing.T) {
 	}
 	start(func(connection) error { t.Fatal("recovery rotated key"); return nil })
 }
+
+func TestLostRotationResult(t *testing.T) {
+	dir := t.TempDir()
+	f := &fakeClient{t: t}
+	start := func(replace bool, show func(connection) error) error {
+		// Discard the helper's original result, as if the chat had ended.
+		return run(options{action: "connect", replace: replace}, &result{Client: "codex"}, setupPaths{dir, dir}, "", fixtureBuild, verify, f.invoke, show)
+	}
+	confirm := func(c connection) error {
+		registerFixture(t, c.public)
+		return c.verify("fixture-PRIVATE-marker")
+	}
+	check := func(want string) {
+		t.Helper()
+		r, err := fixtureRun(t, dir, "codex", "status", "", false, f)
+		if err != nil || r.Mode != "signed" || r.DesktopKey != want || r.Pending != (want == "pending") {
+			t.Fatal("lost rotation state", want, r.DesktopKey)
+		}
+		data, _ := os.ReadFile(filepath.Join(dir, "last-desktop"))
+		noLeaks(t, string(data))
+		out, _ := json.Marshal(r)
+		if strings.Contains(string(out), strings.TrimPrefix(string(data), desktopPrefix)) || strings.Contains(string(out), dir) {
+			t.Fatal("leaked attempt metadata")
+		}
+	}
+	if err := start(false, confirm); err != nil {
+		t.Fatal(err)
+	}
+	check("active")
+	if err := start(true, func(connection) error { return errClosed }); err != errClosed {
+		t.Fatal("expected interruption")
+	}
+	check("pending")
+	if err := start(true, func(c connection) error { return c.cancel() }); err != nil {
+		t.Fatal(err)
+	}
+	check("inactive")
+	if err := start(true, confirm); err != nil {
+		t.Fatal(err)
+	}
+	check("active")
+	if _, err := fixtureRun(t, dir, "codex", "public", "", true, f); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := fixtureRun(t, dir, "codex", "status", "", false, f); err != nil || s.DesktopKey != "inactive" {
+		t.Fatal("stale rotation reported success")
+	}
+}
+
+func TestProtectUnrecognizedDesktopRecord(t *testing.T) {
+	dir := privateStage(t)
+	name := filepath.Join(dir, "last-desktop")
+	if err := os.WriteFile(name, []byte("unrelated"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := rememberDesktopKey(dir, "fixture"); err == nil {
+		t.Fatal("unrecognized record overwritten")
+	}
+	if data, _ := os.ReadFile(name); string(data) != "unrelated" {
+		t.Fatal("lost unrelated file")
+	}
+}

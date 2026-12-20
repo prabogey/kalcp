@@ -80,8 +80,8 @@ func (p setupPaths) secureKeys(create bool) error {
 // private, versioned record written by setup is safe to remove automatically.
 const markerPrefix = "kalcp-pending-v1:"
 
-func readMarker(marker string, info os.FileInfo) (string, error) {
-	if !info.Mode().IsRegular() || info.Size() != int64(len(markerPrefix)+32) {
+func readMarker(marker string, info os.FileInfo, prefix string) (string, error) {
+	if !info.Mode().IsRegular() || info.Size() != int64(len(prefix)+32) {
 		return "", errPending
 	}
 	if !privateFile(marker, info) {
@@ -91,7 +91,7 @@ func readMarker(marker string, info os.FileInfo) (string, error) {
 	if err != nil {
 		return "", errPrivate
 	}
-	id, ok := strings.CutPrefix(string(data), markerPrefix)
+	id, ok := strings.CutPrefix(string(data), prefix)
 	if !ok || len(id) != 32 {
 		return "", errPending
 	}
@@ -99,6 +99,54 @@ func readMarker(marker string, info os.FileInfo) (string, error) {
 		return "", errPending
 	}
 	return id, nil
+}
+
+// The last desktop key can be pending, active, or neither (cancelled
+// or superseded). Derive that state from the live pointers, even if the
+// helper died between the profile rename and returning its result. This
+// record is never used to authorize a finish or to locate a key.
+const desktopPrefix = "kalcp-desktop-v1:"
+
+func desktopKeyState(dir, active, pending string) string {
+	file := filepath.Join(dir, "last-desktop")
+	info, err := os.Lstat(file)
+	if err != nil {
+		return ""
+	}
+	id, err := readMarker(file, info, desktopPrefix)
+	if err != nil {
+		return ""
+	}
+	switch {
+	case active != "" && id == fingerprint(active):
+		return "active"
+	case pending != "" && id == fingerprint(pending):
+		return "pending"
+	default:
+		return "inactive"
+	}
+}
+
+func rememberDesktopKey(dir, path string) error {
+	file := filepath.Join(dir, "last-desktop")
+	if info, err := os.Lstat(file); err == nil {
+		if _, err := readMarker(file, info, desktopPrefix); err != nil {
+			return errors.New("Kalcp couldn't safely replace its setup status record. Leave it in place and check the original computer and user")
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return errPrivate
+	}
+	// Store only a digest of the randomly named local key path. No ID,
+	// public key, private key, history or account data is needed.
+	tmp := filepath.Join(dir, ".desktop-"+rand.Text())
+	if err := writePrivate(tmp, []byte(desktopPrefix+fingerprint(path))); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, file); err != nil {
+		os.Remove(tmp)
+		return errStorage
+	}
+	return nil
 }
 
 func cancelPending(dir string, current kalshi.Profile, startOver bool) error {
@@ -110,7 +158,7 @@ func cancelPending(dir string, current kalshi.Profile, startOver bool) error {
 	if err != nil {
 		return errPrivate
 	}
-	_, err = readMarker(marker, info)
+	_, err = readMarker(marker, info, markerPrefix)
 	if err == errPending && !startOver {
 		// The file is not a usable authorization. Public mode and normal
 		// cancellation must leave unrelated files in their original place.
@@ -144,8 +192,8 @@ func cancelPending(dir string, current kalshi.Profile, startOver bool) error {
 }
 
 // A delayed callback cannot authorize a subsequent, unrelated attempt.
-func fingerprint(public string) string {
-	sum := sha256.Sum256([]byte(public))
+func fingerprint(value string) string {
+	sum := sha256.Sum256([]byte(value))
 	return hex.EncodeToString(sum[:16])
 }
 
@@ -155,7 +203,7 @@ func pendingKey(dir string, create bool, current kalshi.Profile) (string, error)
 	marker := filepath.Join(dir, "pending")
 	info, err := os.Lstat(marker)
 	if err == nil {
-		id, err := readMarker(marker, info)
+		id, err := readMarker(marker, info, markerPrefix)
 		if err != nil {
 			return "", err
 		}
