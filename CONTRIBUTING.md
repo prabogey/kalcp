@@ -12,9 +12,50 @@ Use a local branch and keep changes focused. Start with the [offline example](RE
 | [internal/ticket](internal/ticket) | Resolve candidates, validate price bands, calculate premiums and fees and format drafts. |
 | [internal/mcpserver](internal/mcpserver) | Expose the read-only tool and validate its schema. |
 | [internal/sample](internal/sample) and [examples/offline](examples/offline) | Supply fictional markets and a separate demo executable. |
-| [scripts](scripts) | Exercise the MCP protocol and collect license notices. |
+| [scripts](scripts) | Prepare a temporary setup bundle, exercise the MCP protocol and collect license notices. |
 
 Keep credential handling outside MCP. Preserve explicit terms, reject unverifiable contracts and keep all order execution outside this project. A change to tick sizes, fee handling or allowed endpoints should include a regression test and a corresponding update to [validation](docs/validation.md) or [authentication](docs/authentication.md).
+
+## Offline example
+
+Use **Go 1.25+** and **Python 3.9+**. Python uses only the standard library and is optional for the server. The first build may download Go dependencies. The example itself uses fictional markets, ignores account credentials and never contacts Kalshi.
+
+```sh
+git clone --depth 1 https://github.com/prabogey/kalcp.git
+cd kalcp
+go mod download
+python3 scripts/demo.py
+```
+
+The script launches a local server, lists its tools and checks two drafts. You can also [read the recorded MCP exchange](docs/transcript.txt) or print it with `python3 scripts/demo.py --jsonrpc`.
+
+### Connect the offline example to a client
+
+Build the example server first. These commands use a POSIX shell.
+
+```sh
+go build -o ./kalcp-example ./examples/offline
+pwd
+```
+
+For clients that use `mcpServers`, replace the path below with the absolute path to the binary. Other clients may label the same settings **stdio**, **command** and **arguments**. On Windows, build with an `.exe` suffix and use a Windows path with escaped backslashes in JSON.
+
+```json
+{
+  "mcpServers": {
+    "kalcp-demo": {
+      "command": "/absolute/path/to/kalcp-example",
+      "args": []
+    }
+  }
+}
+```
+
+Restart your client and confirm it lists `draft_buy_limit`. Try this prompt.
+
+> Use kalcp-demo to draft a buy limit on DEMO-FAIR-RAIN. Buy 12 Yes at $0.425 per contract. My all-in cap is $5.10. Show the full result.
+
+To test ambiguity, compare `DEMO-RACE-RED` and `DEMO-RACE-BLUE`. The tool should ask you to choose before calculating a premium.
 
 ## Check a change
 
@@ -32,7 +73,7 @@ python3 scripts/demo.py
 python3 scripts/notices.py --check
 ```
 
-The setup tests use disposable signing keys, fixture HTTP responses and a real MCP subprocess. If you have the corresponding CLIs on your PATH, you can also test registration in temporary client configurations.
+The setup tests use disposable signing keys, fixture HTTP responses, simulated client CLIs and a real MCP subprocess. Leave the client integration flags unset for offline development. After changing the release pin in either preparation script, verify all six platform checksums against [official Go downloads](https://go.dev/dl/). If you have the corresponding CLIs on your PATH, you can also test registration in temporary client configurations.
 
 ```sh
 KALCP_TEST_CODEX=1 go test -count=1 ./cmd/setup -run TestCodexRegistration

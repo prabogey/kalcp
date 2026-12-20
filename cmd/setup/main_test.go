@@ -65,7 +65,7 @@ func (fixtureTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 
 func TestInstallerHandshake(t *testing.T) {
 	dir := t.TempDir()
-	stage := t.TempDir()
+	stage := privateStage(t)
 	account := filepath.Join(dir, "account.json")
 	target := filepath.Join(dir, "kalcp")
 	exe, err := os.Executable()
@@ -85,7 +85,7 @@ func TestInstallerHandshake(t *testing.T) {
 		t.Fatal(err)
 	}
 	binary := filepath.Join(stage, "kalcp")
-	ask := func() (kalshi.Profile, error) { return ref, nil }
+
 	check := func(_ string, profile string, public bool) error { return verify(exe, profile, public) }
 	if err := os.WriteFile(binary, []byte("candidate"), 0700); err != nil {
 		t.Fatal(err)
@@ -93,7 +93,7 @@ func TestInstallerHandshake(t *testing.T) {
 	if err := os.WriteFile(account, []byte(`{"public":true}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := install(binary, target, account, false, true, ask, check); err != nil {
+	if err := (installation{binary: binary, target: target, account: account, replace: true, profile: ref}).commit(check, nil); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(account)
@@ -119,7 +119,7 @@ func TestInstallerHandshake(t *testing.T) {
 	if err := os.WriteFile(binary, []byte("new version"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := install(binary, target, account, false, true, ask, check); err == nil {
+	if err := (installation{binary: binary, target: target, account: account, replace: true, profile: ref}).commit(check, nil); err == nil {
 		t.Fatal("bad credential passed")
 	}
 	old, err := os.ReadFile(target)
@@ -130,7 +130,7 @@ func TestInstallerHandshake(t *testing.T) {
 	if err != nil || string(old) != string(want) {
 		t.Fatal("failed auth overwrote profile")
 	}
-	if err := install(binary, target, account, true, false, nil, check); err != nil {
+	if err := (installation{binary: binary, target: target, account: account, reuse: true}).commit(check, nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -171,10 +171,10 @@ func TestProtectKeyFromReplacement(t *testing.T) {
 		if err := os.WriteFile(path, []byte("synthetic-key"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		candidate := filepath.Join(t.TempDir(), "candidate")
-		ask := func() (kalshi.Profile, error) { return kalshi.Profile{KeyID: "test-key", KeyPath: path}, nil }
+		candidate := filepath.Join(privateStage(t), "candidate")
+
 		check := func(string, string, bool) error { t.Fatal("credential collision reached verification"); return nil }
-		if err := install(candidate, target, account, false, true, ask, check); err == nil || !strings.Contains(err.Error(), "installation files") {
+		if err := (installation{binary: candidate, target: target, account: account, replace: true, profile: kalshi.Profile{KeyID: "test-key", KeyPath: path}}).commit(check, nil); err == nil || !strings.Contains(err.Error(), "installation files") {
 			t.Fatal("expected key collision error", err)
 		}
 		got, err := os.ReadFile(path)
@@ -219,13 +219,13 @@ func TestPublicInstall(t *testing.T) {
 	}
 	dir := t.TempDir()
 	target, account := filepath.Join(dir, "kalcp"), filepath.Join(dir, "account.json")
-	candidate := filepath.Join(t.TempDir(), "candidate")
+	candidate := filepath.Join(privateStage(t), "candidate")
 	if err := os.WriteFile(candidate, []byte("executable"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	ask := func() (kalshi.Profile, error) { return kalshi.Profile{Public: true}, nil }
+
 	check := func(_ string, path string, public bool) error { return verify(exe, path, public) }
-	if err := install(candidate, target, account, false, false, ask, check); err != nil {
+	if err := (installation{binary: candidate, target: target, account: account, profile: kalshi.Profile{Public: true}}).commit(check, nil); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(account)
@@ -235,7 +235,7 @@ func TestPublicInstall(t *testing.T) {
 	if err := verify(exe, account, false); err == nil {
 		t.Fatal("public setup reported signed verification")
 	}
-	if err := install(candidate, target, account, false, false, nil, check); err == nil {
+	if err := (installation{binary: candidate, target: target, account: account}).commit(check, nil); err == nil {
 		t.Fatal("profile replaced without explicit choice")
 	}
 	// A failed upgrade must leave the previously chosen mode in place.
@@ -246,11 +246,29 @@ func TestPublicInstall(t *testing.T) {
 	if err := os.WriteFile(ref.KeyPath, []byte("invalid fixture"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	upgrade := func() (kalshi.Profile, error) { return ref, nil }
-	if err := install(candidate, target, account, false, true, upgrade, check); err == nil {
+
+	if err := (installation{binary: candidate, target: target, account: account, replace: true, profile: ref}).commit(check, nil); err == nil {
 		t.Fatal("bad signed upgrade succeeded")
 	}
 	if err := verify(exe, account, true); err != nil {
 		t.Fatal("failed upgrade broke public setup", err)
 	}
+}
+
+// Used by the opt-in client integration tests.
+func register(client, binary, profile string) error {
+	apply, err := registration(runCLI, client, command{binary, []string{"--config", profile}})
+	if err != nil || apply == nil {
+		return err
+	}
+	return apply()
+}
+
+func privateStage(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := secureDirectory(dir); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }
