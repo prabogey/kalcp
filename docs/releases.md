@@ -5,7 +5,7 @@
 pushes to main or version tags on a native Apple silicon runner. Only a successful
 push build can reach the separate job with permission to publish.
 
-- Each main commit gets a prerelease called `canary-<full commit>`.
+- Each successful main push gets a numbered canary prerelease such as `v0.4`.
 - A maintainer can push a `vMAJOR.MINOR.PATCH` tag at the intended commit for a
   stable release. Other tag formats cannot publish.
 - The two assets are `manifest.json` and `kalcp-darwin-arm64.tar.gz`. The archive
@@ -21,9 +21,33 @@ inspect the draft and remove only that unpublished draft before retrying the
 job. Publish corrections from a new commit or version. There is no mutable
 channel file to update after publishing.
 
+## Versioning and notes
+
+Main builds queue through publication so two simultaneous merges do not
+choose the same version. The first canary is **v0.1**. An ordinary merge
+increments the minor number, including **v0.9 → v0.10**. Add
+[`release:major`](https://github.com/prabogey/kalcp/labels/release%3Amajor)
+to a PR before merging to advance the major number and reset minor to zero.
+Use **v1.0** to signal that the client and tool interfaces are ready for a
+compatibility commitment. Reserve later major increments for changes that
+require existing users or integrations to adapt. Include migration steps.
+
+This two-part preview sequence is separate from stable releases. A stable
+version requires a three-part tag such as `v1.0.0`. Main releases take the
+highest published major and minor into account. Release titles and tags
+match starting at v0.4. The first three canaries retain their original
+immutable `canary-<full commit>` tags. Use those original tags for exact pins.
+
+The workflow takes single-line bullets from the merged PR's
+`## Release notes` section and links the PR. It falls back to the PR title
+or the commit subject on a direct push. Commits and checksums remain in
+`manifest.json`. MCP reports `vMAJOR.MINOR+<full commit>` for numbered canaries.
+
+## Local packaging
+
 For a local check on Apple silicon, run the [repository checks](../CONTRIBUTING.md#check-a-change)
 in a clean checkout, then run `python3 scripts/package.py "$(mktemp -d)"`.
-Pass `--tag v1.2.3` to exercise stable packaging locally. Neither command
+Pass `--canary v0.10` or `--tag v1.2.3` to exercise numbered canary or stable packaging. Neither command
 publishes. The test checks architecture and ad hoc signatures, extracts the
 archive, runs the helper with a disposable home and no Go on PATH, and requires
 public MCP startup and discovery of the sole read-only tool. These binaries have
@@ -40,7 +64,7 @@ instructions. The script itself requires an explicit selector.
 | --- | --- |
 | `canary` | Newest complete immutable main prerelease by GitHub creation time. |
 | `stable` | Newest complete immutable version release. Unavailable until a maintainer tags one. |
-| Exact tag | Only that release, including the complete hash for a canary. |
+| Exact tag | Only that release, such as `v0.4` or `v1.0.0`. Use the full original tag for the first three canaries. |
 | Full lowercase 40-character commit | Exactly one release. If both channels point at it, select the tag instead. |
 
 The script reads all pages of public GitHub release and tag metadata, reports

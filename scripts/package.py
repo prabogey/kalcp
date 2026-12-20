@@ -15,13 +15,15 @@ ARCHIVE = "kalcp-darwin-arm64.tar.gz"
 PACKAGE = "github.com/prabogey/kalcp/internal/buildinfo"
 
 
-def package(output, tag):
+def package(output, tag=None, canary=None):
     if platform.system() != "Darwin" or platform.machine() != "arm64":
         raise SystemExit("Package and test releases on a native Apple silicon Mac")
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     if tag and not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
         raise SystemExit("Stable releases require a vX.Y.Z tag")
-    version = tag or f"canary-{commit}"
+    if canary and not re.fullmatch(r"v[0-9]+\.[0-9]+", canary):
+        raise SystemExit("Canary releases require a vX.Y version")
+    version = tag or canary or f"canary-{commit}"
     channel = "stable" if tag else "canary"
     output.mkdir(parents=True, exist_ok=True)
     archive = output / ARCHIVE
@@ -52,7 +54,7 @@ def package(output, tag):
         result = json.loads(subprocess.check_output(
             ["./setup", "--bundle", "--install", "--client", "json"], cwd=extracted,
             env={"HOME": str(stage / "home"), "PATH": "/usr/bin:/bin"}, timeout=45))
-        expected = version + "+" + commit if tag else version
+        expected = version + "+" + commit if tag or canary else version
         if (result.get("helper_build"), result.get("mode"), result.get("verified")) != (
                 expected, "public", "draft_buy_limit"):
             raise SystemExit("Release MCP verification failed")
@@ -65,6 +67,8 @@ def package(output, tag):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--tag", help="Stable version tag (defaults to a canary)")
+    versions = parser.add_mutually_exclusive_group()
+    versions.add_argument("--tag", help="Stable version tag")
+    versions.add_argument("--canary", help="Canary version")
     args = parser.parse_args()
-    package(args.output, args.tag)
+    package(args.output, args.tag, args.canary)

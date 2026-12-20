@@ -71,6 +71,7 @@ go test -race ./...
 go build -o ./kalcp .
 python3 scripts/demo.py
 python3 scripts/notices.py --check
+python3 -m unittest discover -s scripts
 ```
 
 The setup tests use disposable signing keys, fixture HTTP responses, simulated client CLIs and a real MCP subprocess. Leave the client integration flags unset for offline development. After changing the release pin in either preparation script, verify all six platform checksums against [official Go downloads](https://go.dev/dl/). If you have the corresponding CLIs on your PATH, you can also test registration in temporary client configurations.
@@ -89,3 +90,9 @@ After an intentional protocol or output change, regenerate the synthetic transcr
 Contributions are under the [MIT License](LICENSE). Confirm that you can contribute the code. For dependency changes, run `python3 scripts/notices.py` and review [the generated notices](THIRD_PARTY_NOTICES.md). The script reads top-level LICENSE and NOTICE files for modules linked by the server and installer builds. Check nested packages, platform-specific files and additional attribution requirements separately. Include applicable notices with distributed binaries.
 
 Before opening a pull request, run `git diff --check` and review staged files for keys, local paths, account identifiers and real market data. Describe what changed, how to reproduce it offline and which checks you ran. Follow the [security guidance](SECURITY.md) for sensitive findings.
+
+Include short, public-facing bullets under **Release notes** in the PR.
+The [release workflow](docs/releases.md#versioning-and-notes) uses the PR
+title if the section is empty. Before merging a deliberate major change,
+add the `release:major` label and explain migration steps. Ordinary merges
+advance the minor number automatically.

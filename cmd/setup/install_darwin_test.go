@@ -85,7 +85,7 @@ cp "$FIXTURE/$src" "$2"
 		}
 		hash := fmt.Sprintf("%x", sha256.Sum256(data))
 		channel := "stable"
-		if strings.HasPrefix(tag, "canary-") {
+		if strings.HasPrefix(tag, "canary-") || strings.Count(tag, ".") == 1 {
 			channel = "canary"
 		}
 		manifest := encode(object{
@@ -108,7 +108,7 @@ cp "$FIXTURE/$src" "$2"
 	a, b, c := strings.Repeat("a", 40), strings.Repeat("b", 40), strings.Repeat("c", 40)
 	add("canary-"+a, a, "2026-01-01", "arm")
 	add("v1.0.0", a, "2026-01-02", "arm")
-	add("canary-"+b, b, "2026-01-03", "arm")
+	add("v0.10", b, "2026-01-03", "arm")
 	add("canary-"+c, c, "2026-01-04", "arm")["draft"] = true
 	add("v2.0.0", c, "2026-01-05", "arm")["assets"] = []object{}
 	write("tags-1.json", encode(tags))
@@ -144,6 +144,7 @@ cp "$FIXTURE/$src" "$2"
 		}
 	}
 	check("canary", "arm64", b, "")
+	check("v0.10", "arm64", b, "")
 	check("stable", "arm64", a, "")
 	check("canary-"+a, "arm64", a, "")
 	check(b, "arm64", b, "")
