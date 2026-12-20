@@ -140,7 +140,7 @@ func rememberDesktopKey(dir, path string) error {
 	// public key, private key, history or account data is needed.
 	tmp := filepath.Join(dir, ".desktop-"+rand.Text())
 	if err := writePrivate(tmp, []byte(desktopPrefix+fingerprint(path))); err != nil {
-		return err
+		return errPrivate
 	}
 	if err := os.Rename(tmp, file); err != nil {
 		os.Remove(tmp)

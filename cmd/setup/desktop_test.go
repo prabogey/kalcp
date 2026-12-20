@@ -550,6 +550,12 @@ func TestLostRotationResult(t *testing.T) {
 	}
 }
 
+func TestDesktopRecordWriteErrorIsPrivate(t *testing.T) {
+	if err := rememberDesktopKey(filepath.Join(t.TempDir(), "missing"), "synthetic"); err != errPrivate {
+		t.Fatal("desktop status write returned an unsafe diagnostic")
+	}
+}
+
 func TestProtectUnrecognizedDesktopRecord(t *testing.T) {
 	dir := privateStage(t)
 	name := filepath.Join(dir, "last-desktop")
