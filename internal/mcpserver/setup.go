@@ -1,4 +1,4 @@
-package main
+package mcpserver
 
 import (
 	"context"
@@ -8,18 +8,31 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-//go:embed docs/agent-setup.md
+// Mode is the only account information available to the MCP adapter.
+type Mode int
+
+const (
+	Offline Mode = iota
+	Public
+	Signed
+)
+
+//go:embed agent-setup.md
 var setupGuide string
 
-// Signed startup completes before serving MCP. Only share the mode, never
-// credential values, file locations, account limits or the key list.
-func newTicketServer(signed bool) *mcp.Server {
-	mode := "Public mode."
-	if signed {
-		mode = "Read-only production access verified at startup."
+func serverWithSetup(mode Mode) *mcp.Server {
+	impl := &mcp.Implementation{Name: "kalcp", Version: "0.2.0"}
+	if mode == Offline {
+		return mcp.NewServer(impl, &mcp.ServerOptions{
+			Instructions: "Offline example. Use fictional tickers only. Never request credentials.",
+		})
 	}
-	s := mcp.NewServer(&mcp.Implementation{Name: "kalshi-ticket", Version: "0.2.0"}, &mcp.ServerOptions{
-		Instructions: mode + " Drafts need no credentials. During setup, offer public or signed reads. " +
+	status := "Public mode."
+	if mode == Signed {
+		status = "Read-only production access verified at startup."
+	}
+	s := mcp.NewServer(impl, &mcp.ServerOptions{
+		Instructions: status + " Drafts need no credentials. During setup, offer public or signed reads. " +
 			"If the user opts in, direct them to https://kalshi.com/account/profile for a dedicated read-only API key. " +
 			"Use the host's private credential controls to bind KALSHI_API_KEY_ID and either KALSHI_PRIVATE_KEY_PATH (protected file) or KALSHI_PRIVATE_KEY_PEM (multiline secret) to this process. " +
 			"If unavailable, guide local file setup. Never ask for credentials in chat, attachments, MCP forms or tool calls. Restart after changes.",
@@ -33,7 +46,7 @@ func newTicketServer(signed bool) *mcp.Server {
 		}
 		return &mcp.GetPromptResult{Messages: []*mcp.PromptMessage{{
 			Role:    "user",
-			Content: &mcp.TextContent{Text: mode + "\n\n" + setupGuide},
+			Content: &mcp.TextContent{Text: status + "\n\n" + setupGuide},
 		}}}, nil
 	})
 	return s

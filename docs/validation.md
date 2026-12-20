@@ -1,0 +1,42 @@
+# How Kalcp checks a draft
+
+[Back to Kalcp](../README.md) · [Account setup and GET paths](authentication.md)
+
+## Contract and price
+
+The client supplies one to three exact market tickers. For each one, Kalcp checks the returned ticker and its parent event, a standard $1 binary payoff with default settlement bounds, readable rules and a coherent trading window. If multiple candidates verify, it shows each outcome and asks the user to choose. An unverifiable candidate stops the comparison. The server never selects the first match by default.
+
+A draft requires one active, unresolved market and a time at or after opening but strictly before the scheduled close. Kalcp checks the window again after reading fee information. The HTTP response date must be within 30 seconds of the local clock. An invalid or over-30-second cache age also fails verification. A recent HTTP response can still contain an old bid or ask. The market's metadata timestamp cannot date a quote, so quotes are omitted.
+
+Prices use integers in units of $0.0001. Kalcp reads the market's individual `price_ranges`, requires a contiguous grid from zero to one dollar, and checks the offset from each band's start against that band's step. Shared boundaries must lie on both grids. For a No buy the complementary Yes price must also be representable. Kalcp uses the user's chosen-side limit to compute premium and never substitutes the complementary price or a market quote.
+
+The fictional relay has $0.001 steps near the edges and a $0.01 center step. A $0.425 limit is invalid in that center band. The [fictional fair](../internal/sample/half.json) instead allows $0.005 steps throughout. Its $0.425 price is valid, and 12 × $0.425 equals $5.10 before fees.
+
+## Single-fill fee example
+
+A complete event override takes precedence over the parent series. Partial overrides and unavailable or mismatched metadata leave the fee unknown. The estimate supports `quadratic` and `quadratic_with_maker_fees` with multiplier 1, assuming a single taker fill at the entered price. Other schedules are unsupported. Authentication and throttling failures block the draft even during fee lookup.
+
+For the synthetic relay, 12 contracts at $0.16 cost at most $1.92 before fees. The modeled fee in dollars is `0.07 × 12 × 0.16 × (1 − 0.16) = 0.112896`.
+
+| Assumed balance precision | Estimated fee | Estimated total |
+| --- | ---: | ---: |
+| Direct member, $0.0001 | $0.1129 | $2.0329 |
+| Whole cent, $0.01 | $0.12 | $2.04 |
+
+The exchange rounds the trade fee up to a millionth of a dollar, then aligns the balance change to the applicable account precision. The premium for a whole-quantity fill already lies on the $0.0001 grid. Rounding the debit up to the target precision therefore produces the same result as the two steps for this example.
+
+**No estimate guarantees an all-in ceiling.** Whole orders can fill in fractional parts. Maker treatment, prices, fee schedules, per-fill rounding, rebates and broker charges can differ from this example. A premium above a hard cap fails immediately on cost. Otherwise the draft still blocks because the tool cannot establish a fee ceiling for the lifetime of the order. Never drop a user-supplied cap to obtain a ready result.
+
+## Evidence and limitations
+
+During development, a connector lookup exposed contract identity and status but lacked the per-market price bands needed for validation. Discovery stays in the client. The server independently reads the market for every draft. A signed-out form comparison informed the rounding tests. Signed-in previews, actual fills and an end-to-end ChatGPT connection remain unverified.
+
+The public examples reproduce calculation and protocol behavior using invented inputs. They do not contain exchange responses, screenshots or account records. The [example transcript](transcript.txt) comes from the offline server and the independent Python client. It includes MCP initialization, tool listing and both calls.
+
+## Reference documents
+
+Check current rules before relying on an estimate. The implementation was reviewed against the following official documents on December 20, 2026.
+
+- [OpenAPI schema](https://docs.kalshi.com/openapi.yaml) and [fixed-point representation](https://docs.kalshi.com/getting_started/fixed_point_migration.md)
+- [Trading fee schedule](https://kalshi.com/docs/kalshi-fee-schedule.pdf), [scheduled changes](https://kalshi.com/fee-schedule) and [fee rounding](https://docs.kalshi.com/getting_started/fee_rounding.md)
+- [API keys](https://docs.kalshi.com/getting_started/api_keys.md), [account limits](https://docs.kalshi.com/api-reference/account/get-account-api-limits.md) and [rate limits](https://docs.kalshi.com/getting_started/rate_limits.md)

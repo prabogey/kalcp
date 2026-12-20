@@ -1,7 +1,7 @@
 {
-  "name": "kalshi-ticket-readonly",
+  "name": "kalcp-readonly",
   "version": "0.2.0",
-  "author": { "name": "kalcp contributors" },
+  "author": { "name": "Kalcp contributors" },
   "repository": "https://github.com/prabogey/kalcp",
   "description": "Optional signed reads for Kalshi buy-limit drafts. Use the standalone server for public mode.",
   "network": { "hosts": ["external-api.kalshi.com"] },
@@ -21,8 +21,8 @@
     }
   },
   "mcpServers": {
-    "kalshi-ticket": {
-      "command": "${CLAUDE_PLUGIN_ROOT}/kalshi-ticket",
+    "kalcp": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/kalcp",
       "env": {
         "KALSHI_API_KEY_ID": "${user_config.key_id}",
         "KALSHI_PRIVATE_KEY_PATH": "${user_config.key_path}"
