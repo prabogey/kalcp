@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/prabogey/kalcp/internal/buildinfo"
 	"github.com/prabogey/kalcp/internal/sample"
 	"github.com/prabogey/kalcp/internal/ticket"
 )
@@ -26,6 +27,23 @@ func connect(t *testing.T, srv *mcp.Server) *mcp.ClientSession {
 	}
 	t.Cleanup(func() { cs.Close() })
 	return cs
+}
+
+func TestReleaseIdentity(t *testing.T) {
+	version, commit := buildinfo.Version, buildinfo.Commit
+	defer func() { buildinfo.Version, buildinfo.Commit = version, commit }()
+	buildinfo.Commit = strings.Repeat("a", 40)
+	for tag, want := range map[string]string{
+		"v1.0.0":                     "v1.0.0+" + buildinfo.Commit,
+		"canary-" + buildinfo.Commit: "canary-" + buildinfo.Commit,
+	} {
+		buildinfo.Version = tag
+		cs := connect(t, New(Public, ticket.New(sample.Source{}).Draft))
+		init := cs.InitializeResult()
+		if init.ServerInfo.Version != want || !strings.Contains(init.Instructions, want) {
+			t.Fatal("missing release identity")
+		}
+	}
 }
 
 func TestSetupPrompt(t *testing.T) {

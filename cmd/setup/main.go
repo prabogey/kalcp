@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/prabogey/kalcp/internal/buildinfo"
 	"github.com/prabogey/kalcp/internal/kalshi"
 	"github.com/prabogey/kalcp/internal/mcpserver"
 )
@@ -78,6 +79,7 @@ func parse(args []string) (options, error) {
 }
 
 type result struct {
+	HelperBuild  string             `json:"helper_build,omitempty"`
 	DesktopKey   string             `json:"last_desktop_key,omitempty"`
 	Pending      bool               `json:"pending,omitempty"`
 	Busy         bool               `json:"busy,omitempty"`
@@ -137,6 +139,9 @@ func main() {
 		err = secretErr
 	}
 	r := result{Host: runtime.GOOS + "/" + runtime.GOARCH}
+	if buildinfo.Commit != "" {
+		r.HelperBuild = buildinfo.ID()
+	}
 	if err == nil && o.action != "cancel" {
 		r.Client, err = selectClient(o.client, findCLI, os.Getenv)
 	}
@@ -463,6 +468,10 @@ func verify(binary, profile string, public bool) error {
 		}
 	}
 	defer session.Close()
+	info := session.InitializeResult().ServerInfo
+	if info == nil || info.Name != "kalcp" || info.Version != buildinfo.ID() {
+		return errors.New("MCP verification failed. Use the server and setup helper from the same release")
+	}
 	expected := mcpserver.SignedStatus
 	if public {
 		expected = mcpserver.PublicStatus
