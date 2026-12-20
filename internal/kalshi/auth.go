@@ -52,8 +52,11 @@ func loadCredentials() (*credentials, error) {
 	return readKey(id, path)
 }
 
+// ValidKeyID checks the format before setup writes any account metadata.
+func ValidKeyID(id string) bool { return validToken.MatchString(id) }
+
 func readKey(id, path string) (*credentials, error) {
-	if !validToken.MatchString(id) {
+	if !ValidKeyID(id) {
 		return nil, errConfig
 	}
 	data, err := readKeyFile(path)

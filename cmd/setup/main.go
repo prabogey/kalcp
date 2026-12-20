@@ -1,12 +1,15 @@
-// Command setup installs a per-user Kalcp executable and verifies a local MCP
-// session. It is separate from the server so stdio startup never prompts.
+// Command setup is a noninteractive helper for the agent running on the
+// user's MCP host. Its output is safe for chat, except that the optional JSON
+// registration fragment contains local paths and should stay on the host.
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
-	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,78 +22,331 @@ import (
 	"github.com/prabogey/kalcp/internal/mcpserver"
 )
 
-func main() {
-	client := flag.String("client", "json", "registration target: codex, claude or json")
-	public := flag.Bool("public", false, "install unsigned market reads without credentials or a terminal")
-	reuse := flag.Bool("reuse", false, "recheck the saved profile without prompting")
-	replace := flag.Bool("replace", false, "prompt for a replacement key and verify it before saving")
-	flag.Parse()
-	if flag.NArg() != 0 || (*reuse && *replace) || (*public && (*reuse || *replace)) {
-		flag.Usage()
-		os.Exit(2)
-	}
-	if err := run(*client, *public, *reuse, *replace); err != nil {
-		fmt.Fprintln(os.Stderr, "Setup stopped.", err)
-		os.Exit(1)
-	}
+var (
+	errOptions  = errors.New("choose one setup action and a supported client. Never pass a credential as an argument")
+	errStorage  = errors.New("I couldn't update the local files. Check write access or close any running Kalcp session and retry")
+	errRollback = errors.New("I couldn't restore all installation files. I kept the recovery copies in the private setup directory. Pause here for repair")
+	errProfile  = errors.New("I couldn't confirm the existing installation. I left it alone. Check that this is the original host and user")
+	errBuild    = errors.New("I couldn't build Kalcp. Check the checkout, Go version and access to dependencies, then retry")
+	errRotate   = errors.New("This host already has signed access. Keep it unless you want to change or disconnect the key")
+)
+
+type options struct {
+	client, action              string
+	replace, bundle, secretPipe bool
 }
 
-func run(client string, public, reuse, replace bool) error {
-	if client != "json" && client != "codex" && client != "claude" {
-		return errors.New("choose --client codex, claude or json")
+func parse(args []string) (options, error) {
+	var o options
+	flags := flag.NewFlagSet("setup", flag.ContinueOnError)
+	// Invalid arguments may themselves contain credentials.
+	flags.SetOutput(io.Discard)
+	flags.StringVar(&o.client, "client", "auto", "auto, codex, claude or json")
+	flags.BoolVar(&o.replace, "replace", false, "confirm changing an existing signed profile")
+	flags.BoolVar(&o.bundle, "bundle", false, "use the server built alongside this helper by the preparation script")
+	flags.BoolVar(&o.secretPipe, "secret-stdin", false, "accept a private pipe from the agent secret store on finish")
+	actions := []string{"status", "install", "reuse", "public", "prepare-key", "finish"}
+	for _, action := range actions {
+		flags.Bool(action, false, action)
 	}
-	if client != "json" {
-		if _, err := exec.LookPath(client); err != nil {
-			return fmt.Errorf("%s CLI unavailable. Use --client json for manual registration", client)
+	if flags.Parse(args) != nil || flags.NArg() != 0 {
+		return o, errOptions
+	}
+	for _, action := range actions {
+		if flags.Lookup(action).Value.String() == "true" {
+			if o.action != "" {
+				return o, errOptions
+			}
+			o.action = action
 		}
 	}
-	base, err := os.UserConfigDir()
-	if err != nil || !filepath.IsAbs(base) {
-		return errors.New("cannot find the current user's configuration directory")
+	if o.action == "" {
+		o.action = "status"
 	}
-	dir := filepath.Join(base, "kalcp")
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
+	if o.secretPipe && o.action != "finish" {
+		return o, errOptions
 	}
-	if info, err := os.Lstat(dir); err != nil || !info.IsDir() ||
-		(runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0) {
-		return fmt.Errorf("use a private directory for %s (owner access only)", dir)
+	if o.replace && o.action != "public" && o.action != "prepare-key" && o.action != "finish" {
+		return o, errOptions
 	}
-	name := "kalcp"
+	return o, nil
+}
+
+type result struct {
+	Host         string             `json:"host"`
+	Client       string             `json:"client,omitempty"`
+	Mode         string             `json:"mode,omitempty"`
+	Verified     string             `json:"verified,omitempty"`
+	Registration string             `json:"registration,omitempty"`
+	Servers      map[string]command `json:"mcpServers,omitempty"`
+	PublicKey    string             `json:"public_key,omitempty"`
+	Secret       *secretRequest     `json:"secret_request,omitempty"`
+	Next         string             `json:"next,omitempty"`
+}
+
+// Describes the host interaction, without any field for its value.
+// This is a setup response, never an MCP elicitation or chat question.
+type secretRequest struct {
+	Label       string   `json:"label"`
+	Environment string   `json:"environment"`
+	Resume      []string `json:"resume_args"`
+}
+
+func takeSecret(pipe *os.File) (string, error) {
+	id := os.Getenv(secretName)
+	// No child process, including Go or the client's CLI, needs these.
+	for _, name := range []string{secretName, "KALSHI_API_KEY_ID", "KALSHI_PRIVATE_KEY_PATH", "KALSHI_PRIVATE_KEY_PEM"} {
+		if os.Unsetenv(name) != nil {
+			return "", errSecret
+		}
+	}
+	if pipe != nil {
+		// Only a host-provided pipe is eligible, never an interactive
+		// terminal, redirected file, or second source of credentials.
+		info, err := pipe.Stat()
+		if err != nil || info.Mode()&os.ModeNamedPipe == 0 || id != "" {
+			return "", errSecret
+		}
+		data, err := io.ReadAll(io.LimitReader(pipe, 131))
+		defer clear(data)
+		if err != nil || len(data) > 130 {
+			return "", errSecret
+		}
+		id = string(data)
+	}
+	return id, nil
+}
+
+func main() {
+	o, err := parse(os.Args[1:])
+	var pipe *os.File
+	if err == nil && o.secretPipe {
+		pipe = os.Stdin
+	}
+	id, secretErr := takeSecret(pipe)
+	if secretErr != nil {
+		err = secretErr
+	}
+	r := result{Host: runtime.GOOS + "/" + runtime.GOARCH}
+	if err == nil {
+		r.Client, err = selectClient(o.client, findCLI, os.Getenv)
+	}
+	if err == nil {
+		base, e := os.UserConfigDir()
+		if e != nil || !filepath.IsAbs(base) {
+			err = errPrivate
+		} else {
+			err = run(o, &r, filepath.Join(base, "kalcp"), id, build, verify, runCLI)
+		}
+	}
+	if err != nil {
+		r.Next = err.Error()
+		_ = json.NewEncoder(os.Stdout).Encode(r)
+		os.Exit(1)
+	}
+	_ = json.NewEncoder(os.Stdout).Encode(r)
+}
+
+func executable() string {
 	if runtime.GOOS == "windows" {
-		name += ".exe"
+		return "kalcp.exe"
 	}
-	target := filepath.Join(dir, name)
-	account := filepath.Join(dir, "account.json")
-	stage, err := os.MkdirTemp(dir, ".setup-")
+	return "kalcp"
+}
+
+func currentProfile(account, target string) (kalshi.Profile, string, error) {
+	var empty kalshi.Profile
+	bin, bErr := os.Lstat(target)
+	if bErr == nil && !bin.Mode().IsRegular() || bErr != nil && !errors.Is(bErr, os.ErrNotExist) {
+		return empty, "", errProfile
+	}
+	info, err := os.Lstat(account)
+	if errors.Is(err, os.ErrNotExist) && errors.Is(bErr, os.ErrNotExist) {
+		return empty, "none", nil
+	}
+	if err != nil || !info.Mode().IsRegular() {
+		return empty, "", errProfile
+	}
+	ref, err := kalshi.ReadProfile(account)
+	if err != nil {
+		return empty, "", errProfile
+	}
+	if ref.Public {
+		return ref, "public", nil
+	}
+	if _, err := os.Stat(ref.KeyPath); !errors.Is(err, os.ErrNotExist) && protectKey(ref.KeyPath, target, account) != nil {
+		return empty, "", errProfile
+	}
+	return ref, "signed", nil
+}
+
+func run(o options, r *result, dir, id string, buildServer func(string, bool) error, check func(string, string, bool) error, cli clientCLI) error {
+	if o.action != "status" {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			return errPrivate
+		}
+	}
+	info, err := os.Lstat(dir)
+	if o.action == "status" && errors.Is(err, os.ErrNotExist) {
+		r.Mode = "none"
+		return nil
+	}
+	if err != nil || !info.IsDir() || !outsideCheckout(dir) {
+		return errPrivate
+	}
+	if o.action != "status" {
+		if err := secureDirectory(dir); err != nil {
+			return err
+		}
+		lockPath := filepath.Join(dir, "setup.lock")
+		if info, err := os.Lstat(lockPath); err == nil && (!info.Mode().IsRegular() || !privateFile(lockPath, info)) || err != nil && !errors.Is(err, os.ErrNotExist) {
+			return errPrivate
+		}
+		lock, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0600)
+		if err != nil {
+			return errPrivate
+		}
+		defer lock.Close()
+		if lockSetup(lock) != nil {
+			return errors.New("Another setup is running on this host. Wait for it to finish and retry")
+		}
+	}
+	target, account := filepath.Join(dir, executable()), filepath.Join(dir, "account.json")
+	current, mode, err := currentProfile(account, target)
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(stage)
-	binary := filepath.Join(stage, name)
-	if err := build(binary); err != nil {
+	r.Mode = mode
+	if o.action == "status" {
+		return nil
+	}
+	reuse := o.action == "reuse" || o.action == "install" && mode != "none" || o.action == "public" && mode == "public"
+	if reuse && mode == "none" {
+		return errProfile
+	}
+	if mode == "signed" && !reuse && !o.replace {
+		return errRotate
+	}
+
+	server := command{target, []string{"--config", account}}
+	apply, err := registration(cli, r.Client, server)
+	if err != nil {
 		return err
 	}
-	ask := prompt
-	if public {
-		ask = func() (kalshi.Profile, error) { return kalshi.Profile{Public: true}, nil }
+	ref := kalshi.Profile{Public: true}
+	if reuse {
+		ref = current
 	}
-	if err := install(binary, target, account, reuse, replace, ask, verify); err != nil {
+	if o.action == "prepare-key" || o.action == "finish" {
+		path, err := pendingKey(dir, o.action == "prepare-key", current)
+		if err != nil {
+			return err
+		}
+		if o.action == "prepare-key" {
+			r.PublicKey, err = publicKey(path)
+			if err != nil {
+				return err
+			}
+			resume := []string{"--finish", "--client", r.Client}
+			if o.bundle {
+				resume = append(resume, "--bundle")
+			}
+			if o.replace {
+				resume = append(resume, "--replace")
+			}
+			r.Secret = &secretRequest{Label: "Kalshi API Key ID", Environment: secretName, Resume: resume}
+			r.Next = "Register this public key with read access only at https://kalshi.com/account/profile. Enter the API Key ID only in the host's private secret field."
+			return nil
+		}
+		ref, err = signedProfile(path, id)
+		if err != nil {
+			return err
+		}
+	}
+
+	stage, err := os.MkdirTemp(dir, ".setup-")
+	if err != nil {
+		return errStorage
+	}
+	binary := filepath.Join(stage, executable())
+	if err := buildServer(binary, o.bundle); err != nil {
+		os.RemoveAll(stage)
+		return errBuild
+	}
+	candidate := installation{binary: binary, target: target, account: account,
+		reuse: reuse, replace: mode != "none" && !reuse, profile: ref}
+	err = candidate.commit(check, apply)
+	if !errors.Is(err, errRollback) {
+		os.RemoveAll(stage)
+	}
+	if err != nil {
+		var pathErr *os.PathError
+		if errors.As(err, &pathErr) {
+			return errStorage
+		}
 		return err
 	}
-	fmt.Fprintln(os.Stderr, "Verified draft_buy_limit. Installed", target)
-	return register(client, target, account)
+	if o.action == "finish" {
+		os.Remove(filepath.Join(dir, "pending"))
+	}
+	r.Mode = "signed"
+	if ref.Public {
+		r.Mode = "public"
+	}
+	r.Verified = "draft_buy_limit"
+	r.Registration = "confirmed"
+	r.Next = "Reload the client if needed and check that this conversation can see Kalcp's drafting tool."
+	if r.Client == "json" {
+		r.Registration = "pending"
+		r.Servers = map[string]command{"kalcp": server}
+		r.Next = "Merge the entry through the client's supported settings and confirm tool discovery."
+	}
+	return nil
 }
 
-func build(binary string) error {
+func outsideCheckout(dir string) bool {
+	root, err := filepath.Abs(".")
+	if err != nil {
+		return false
+	}
+	root, err = filepath.EvalSymlinks(root)
+	if err != nil {
+		return false
+	}
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(root, resolved)
+	return err != nil || !filepath.IsLocal(rel)
+}
+
+func build(binary string, bundle bool) error {
+	if bundle {
+		self, err := os.Executable()
+		if err != nil {
+			return errBuild
+		}
+		in, err := os.Open(filepath.Join(filepath.Dir(self), executable()))
+		if err != nil {
+			return errBuild
+		}
+		defer in.Close()
+		out, err := os.OpenFile(binary, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0700)
+		if err != nil {
+			return errBuild
+		}
+		_, err = io.Copy(out, in)
+		if closeErr := out.Close(); err == nil {
+			err = closeErr
+		}
+		return err
+	}
 	module, err := os.ReadFile("go.mod")
 	if err != nil || strings.TrimSpace(strings.SplitN(string(module), "\n", 2)[0]) != "module github.com/prabogey/kalcp" {
-		return errors.New("run setup from the Kalcp repository root")
+		return errBuild
 	}
-	fmt.Fprintln(os.Stderr, "Building Kalcp for this computer…")
-	cmd := exec.Command("go", "build", "-trimpath", "-o", binary, ".")
-	cmd.Stderr = os.Stderr
-	return cmd.Run()
+	return exec.Command("go", "build", "-trimpath", "-o", binary, ".").Run()
 }
 
 // The candidate server must confirm the requested mode and real MCP discovery.
@@ -99,11 +355,19 @@ func verify(binary, profile string, public bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, "--config", profile)
-	cmd.Stderr = os.Stderr
+	var diagnostic bytes.Buffer
+	cmd.Stderr = &diagnostic
 	client := mcp.NewClient(&mcp.Implementation{Name: "kalcp-setup", Version: "1"}, nil)
 	session, err := client.Connect(ctx, &mcp.CommandTransport{Command: cmd}, nil)
 	if err != nil {
-		return errors.New("server startup failed. Check the profile and any signed connection settings")
+		switch {
+		case bytes.Contains(diagnostic.Bytes(), []byte("could not verify read-only access")):
+			return errors.New("Kalshi did not confirm read-only access. Register the public key with only Read selected and retry")
+		case bytes.Contains(diagnostic.Bytes(), []byte("Kalshi authentication failed")):
+			return errors.New("Kalshi rejected the key. Check the production account, private ID field and host clock, then retry")
+		default:
+			return errors.New("I couldn't start Kalcp. Check connectivity and the current setup, then retry")
+		}
 	}
 	defer session.Close()
 	expected := mcpserver.SignedStatus
@@ -118,6 +382,5 @@ func verify(binary, profile string, public bool) error {
 		list.Tools[0].Annotations == nil || !list.Tools[0].Annotations.ReadOnlyHint {
 		return errors.New("MCP verification failed. Expected only the read-only draft_buy_limit tool")
 	}
-	fmt.Fprintln(os.Stderr, expected)
 	return nil
 }

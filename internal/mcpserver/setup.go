@@ -35,10 +35,9 @@ func serverWithSetup(mode Mode) *mcp.Server {
 		status = SignedStatus
 	}
 	s := mcp.NewServer(impl, &mcp.ServerOptions{
-		Instructions: status + " During local setup, offer public or signed reads. " +
-			"Use a dedicated read-only key from https://kalshi.com/account/profile. " +
-			"Use go run ./cmd/setup from the repository in a private terminal, or bind KALSHI_API_KEY_ID and KALSHI_PRIVATE_KEY_PATH locally. " +
-			"Never upload credentials or ask for them in chat, attachments, MCP forms or tool calls. Restart after changes.",
+		Instructions: status + " Manage setup through chat using https://github.com/prabogey/kalcp/blob/main/AGENTS.md. " +
+			"Offer optional signed reads using a host-generated public key and a private secret field for KALCP_SETUP_KEY_ID. " +
+			"Never upload credentials or ask for them in messages, attachments, MCP forms or tool calls.",
 	})
 	s.AddPrompt(&mcp.Prompt{
 		Name:        "setup",

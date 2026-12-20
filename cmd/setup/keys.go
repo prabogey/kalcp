@@ -1,0 +1,151 @@
+package main
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/pem"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/prabogey/kalcp/internal/kalshi"
+)
+
+// Only the compiled installer receives this one-shot binding. It is distinct
+// from any credentials for a manually configured server.
+const secretName = "KALCP_SETUP_KEY_ID"
+
+var (
+	errPrivate = errors.New("I couldn't secure Kalcp's storage. Retry on a private, writable host")
+	errPending = errors.New("I couldn't find a usable pending key on this computer. Resume on the original host or prepare a key there")
+	errSecret  = errors.New("I need the API Key ID in the private secret field. Retry there or keep the current setup. Never send it in chat")
+)
+
+// Each attempt gets its own permanent key. Only the pointer is temporary.
+// Losing a connection between turns must never regenerate a registered key.
+func pendingKey(dir string, create bool, current kalshi.Profile) (string, error) {
+	marker := filepath.Join(dir, "pending")
+	info, err := os.Lstat(marker)
+	if err == nil {
+		if !info.Mode().IsRegular() || info.Size() != 32 || !privateFile(marker, info) {
+			return "", errPending
+		}
+		id, err := os.ReadFile(marker)
+		if err != nil || len(id) != 32 {
+			return "", errPending
+		}
+		if _, err := hex.DecodeString(string(id)); err != nil {
+			return "", errPending
+		}
+		path := keyPath(dir, string(id))
+		if current.KeyPath != path {
+			return path, nil
+		}
+		// A previous finish committed the profile but was interrupted
+		// before clearing its pointer. Never rotate onto the active key.
+		if !create || os.Remove(marker) != nil {
+			return "", errPending
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", errPrivate
+	}
+	if !create {
+		return "", errPending
+	}
+	_, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return "", errPrivate
+	}
+	defer clear(private)
+	der, err := x509.MarshalPKCS8PrivateKey(private)
+	if err != nil {
+		return "", errPrivate
+	}
+	defer clear(der)
+	data := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
+	defer clear(data)
+	var nonce [16]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return "", errPrivate
+	}
+	id := hex.EncodeToString(nonce[:])
+	path := keyPath(dir, id)
+	if err := writePrivate(path, data); err != nil {
+		return "", errPrivate
+	}
+	if err := writePrivate(marker, []byte(id)); err != nil {
+		os.Remove(path)
+		return "", errPrivate
+	}
+	return path, nil
+}
+
+func keyPath(dir, id string) string {
+	return filepath.Join(dir, "key-"+id+".pem")
+}
+
+func writePrivate(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	info, err := f.Stat()
+	if err != nil || !privateFile(path, info) {
+		f.Close()
+		os.Remove(path)
+		return errPrivate
+	}
+	_, err = f.Write(data)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		os.Remove(path)
+	}
+	return err
+}
+
+// Derive the shareable PEM from the stored key on every retry. Never echo
+// file contents, parse errors, or filenames from the private directory.
+func publicKey(path string) (string, error) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 1024 || !privateFile(path, info) {
+		return "", errPending
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", errPending
+	}
+	defer clear(data)
+	block, rest := pem.Decode(data)
+	if block == nil || block.Type != "PRIVATE KEY" || len(bytes.TrimSpace(rest)) != 0 {
+		return "", errPending
+	}
+	defer clear(block.Bytes)
+	key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	private, ok := key.(ed25519.PrivateKey)
+	if err != nil || !ok {
+		return "", errPending
+	}
+	defer clear(private)
+	pub, err := x509.MarshalPKIXPublicKey(private.Public())
+	if err != nil {
+		return "", errPending
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pub})), nil
+}
+
+func signedProfile(path, id string) (kalshi.Profile, error) {
+	id = strings.TrimSpace(id)
+	if !kalshi.ValidKeyID(id) {
+		return kalshi.Profile{}, errSecret
+	}
+	if _, err := publicKey(path); err != nil {
+		return kalshi.Profile{}, err
+	}
+	return kalshi.Profile{KeyID: id, KeyPath: path}, nil
+}

@@ -1,83 +1,33 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"io"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/prabogey/kalcp/internal/kalshi"
-	"golang.org/x/term"
 )
-
-func prompt() (kalshi.Profile, error) {
-	var ref kalshi.Profile
-	fmt.Fprintln(os.Stderr, `Open https://kalshi.com/account/profile and find API Keys.
-Use a production key with ONLY the read scope. Keep its private key file outside this checkout.
-On macOS/Linux restrict the file to its owner (chmod 600). Never paste a PEM or a password.
-Enter the key ID and existing file path in your own terminal. Both inputs are hidden.`)
-	fd := int(os.Stdin.Fd())
-	if !term.IsTerminal(fd) {
-		return ref, errors.New("a private terminal is required. Run go run ./cmd/setup locally, then let your agent use --reuse")
-	}
-	ask := func(label string) (string, error) {
-		fmt.Fprint(os.Stderr, label)
-		input, err := term.ReadPassword(fd)
-		fmt.Fprintln(os.Stderr)
-		defer clear(input)
-		if err != nil || len(input) == 0 || len(input) > 4096 || strings.Contains(string(input), "PRIVATE KEY") {
-			return "", errors.New("missing or invalid input. Enter the ID and file path only")
-		}
-		return strings.TrimSpace(string(input)), nil
-	}
-	id, err := ask("Key ID: ")
-	if err != nil {
-		return ref, err
-	}
-	path, err := ask("Private key file path: ")
-	if err != nil {
-		return ref, err
-	}
-	path = strings.Trim(path, "\"'")
-	if strings.HasPrefix(path, "~/") {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return ref, err
-		}
-		path = filepath.Join(home, path[2:])
-	}
-	if !filepath.IsAbs(path) {
-		return ref, errors.New("use an absolute file path or ~/path")
-	}
-	path, err = filepath.EvalSymlinks(path)
-	if err != nil {
-		return ref, errors.New("cannot locate the private key file")
-	}
-	root, err := filepath.EvalSymlinks(".")
-	if err != nil {
-		return ref, err
-	}
-	root, err = filepath.Abs(root)
-	if err != nil {
-		return ref, err
-	}
-	if rel, err := filepath.Rel(root, path); err == nil && filepath.IsLocal(rel) {
-		return ref, errors.New("move the private key outside the checkout before continuing")
-	}
-	return kalshi.Profile{KeyID: id, KeyPath: path}, nil
-}
 
 // Build and verify in a staging directory on the same filesystem. Failed
 // authentication must leave the previous executable and profile untouched.
-func install(binary, target, account string, reuse, replace bool, ask func() (kalshi.Profile, error), check func(string, string, bool) error) error {
+type installation struct {
+	binary, target, account string
+	reuse, replace          bool
+	profile                 kalshi.Profile
+}
+
+func (i installation) commit(check func(string, string, bool) error, register func() error) error {
+	binary, target, account := i.binary, i.target, i.account
+	reuse, replace := i.reuse, i.replace
 	_, err := os.Lstat(account)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	if reuse && err != nil {
-		return errors.New("no saved profile found. Run setup interactively first")
+		return errors.New("no saved profile found. Start a new install")
 	}
 	if !reuse && !replace && err == nil {
 		return errors.New("profile already exists. Use --reuse to keep it or --replace to rotate credentials")
@@ -89,16 +39,13 @@ func install(binary, target, account string, reuse, replace bool, ask func() (ka
 	}
 	profile := account
 	if !reuse {
-		ref, err := ask()
-		if err != nil {
-			return err
-		}
-		data, err := json.Marshal(ref)
+		data, err := json.Marshal(i.profile)
 		if err != nil {
 			return err
 		}
 		profile = filepath.Join(filepath.Dir(binary), "account.json")
-		if err := os.WriteFile(profile, data, 0600); err != nil {
+		defer clear(data)
+		if err := writePrivate(profile, data); err != nil {
 			return err
 		}
 	}
@@ -112,14 +59,65 @@ func install(binary, target, account string, reuse, replace bool, ask func() (ka
 			return err
 		}
 	}
-	if err := check(binary, profile, ref.Public); err != nil {
+	// A client may still be running the installed executable (especially on
+	// Windows). Keep identical binaries in place during account changes.
+	keepBinary := sameBinary(binary, target)
+	candidate := binary
+	if keepBinary {
+		candidate = target
+	}
+	if err := check(candidate, profile, ref.Public); err != nil {
 		return err
 	}
-	if err := os.Rename(binary, target); err != nil {
-		return fmt.Errorf("cannot install binary. Close running Kalcp clients and retry: %w", err)
+	// Keep the old files in the private staging directory until the client
+	// confirms registration. Hard links preserve modes, ACLs and contents.
+	var files [][2]string
+	if !keepBinary {
+		files = append(files, [2]string{binary, target})
 	}
 	if !reuse {
-		return os.Rename(profile, account)
+		files = append(files, [2]string{profile, account})
+	}
+	type change struct {
+		path    string
+		existed bool
+	}
+	var committed []change
+	stage := filepath.Dir(binary)
+	backup := func(path string) string { return filepath.Join(stage, "old-"+filepath.Base(path)) }
+	rollback := func(reason error) error {
+		for i := len(committed) - 1; i >= 0; i-- {
+			change := committed[i]
+			var err error
+			if change.existed {
+				err = os.Rename(backup(change.path), change.path)
+			} else {
+				err = os.Remove(change.path)
+			}
+			if err != nil {
+				reason = errRollback
+			}
+		}
+		return reason
+	}
+	for _, file := range files {
+		info, err := os.Lstat(file[1])
+		if err == nil {
+			if !info.Mode().IsRegular() || os.Link(file[1], backup(file[1])) != nil {
+				return rollback(errStorage)
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return rollback(errStorage)
+		}
+		if err := os.Rename(file[0], file[1]); err != nil {
+			return rollback(errStorage)
+		}
+		committed = append(committed, change{file[1], info != nil})
+	}
+	if register != nil {
+		if err := register(); err != nil {
+			return rollback(err)
+		}
 	}
 	return nil
 }
@@ -139,4 +137,29 @@ func protectKey(path, target, account string) error {
 		}
 	}
 	return nil
+}
+
+func sameBinary(a, b string) bool {
+	digest := func(path string) (string, error) {
+		f, err := os.Open(path)
+		if err != nil {
+			return "", err
+		}
+		defer f.Close()
+		h := sha256.New()
+		if _, err := io.Copy(h, f); err != nil {
+			return "", err
+		}
+		return string(h.Sum(nil)), nil
+	}
+	info, err := os.Lstat(b)
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	first, err := digest(a)
+	if err != nil {
+		return false
+	}
+	second, err := digest(b)
+	return err == nil && first == second
 }

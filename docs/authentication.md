@@ -1,50 +1,37 @@
-# Read-only account setup
+# Optional read-only access
 
-[Back to Kalcp](../README.md) · [Validation and fees](validation.md)
+[Chat setup](installation.md) · [Host requirements](distribution.md) · [Validation and fees](validation.md)
 
-The live server supports unsigned market reads and optional production authentication. The offline example never loads keys. An existing connector's login is separate from the credentials used by this process.
-
-Use the [installer](installation.md) on the computer or workspace running Kalcp. A `--public` installation needs no key. For signed access, omit `--public`. The installer runs interactively in a private terminal and registers the executable with `--config` and the absolute path to your local profile. The signed profile stores the key ID and file path. With this flag, a missing or invalid profile stops startup. Environment credentials are ignored.
-
-Manual connections can use the [client setup guide](setup.md). Without a profile or credential variables, the live server makes unsigned public reads.
+Public access is enough to check markets and draft tickets. Signing can use your account’s [read budget](https://docs.kalshi.com/getting_started/rate_limits). A separate Kalshi connector’s login cannot authorize this local server.
 
 ## Create a dedicated key
 
-1. Go to [Kalshi profile settings → API Keys](https://kalshi.com/account/profile). Obtain a dedicated **production** key with exactly the `read` scope. Save the key ID and matching private PEM when shown. Kalshi does not let you retrieve the private key again. The default scopes can include write access. If you cannot select read-only permissions, use a key explicitly provisioned with `scopes: ["read"]` or stay public. See [Kalshi's key guide](https://docs.kalshi.com/getting_started/api_keys).
-2. Use an unencrypted Ed25519 PKCS#8 key (recommended) or 2048-bit RSA PKCS#1 or PKCS#8 key, at most 16 KiB. Keep the private key outside the project. Even read-only keys can access sensitive account data.
-3. Enter the ID and absolute file path in setup. For manual connections use a private local settings dialog or the launcher below. Never upload the private key or send credentials through chat, attachments, MCP forms, command arguments or logs.
+1. Tell the agent “Connect Kalcp to my Kalshi account.” It checks for a private input on the host first. If it cannot present one, keep the current setup.
+2. The installer creates an Ed25519 key pair on that computer. Copy the **public** key the agent shows you, including both PUBLIC KEY lines.
+3. In [Kalshi profile settings](https://kalshi.com/account/profile), open **API Keys** and register your own public key for production. Choose **Read** alone. Stop if that option is unavailable. Kalshi documents [registering a public key](https://docs.kalshi.com/getting_started/api_keys) and [API key scopes](https://docs.kalshi.com/api-reference/api-keys/create-api-key). The registration API itself requires authentication. Kalcp makes no account changes.
+4. Return to the chat and put the resulting **API Key ID** in the host’s private secret control. Never send it as a message. The agent will verify the connection and tell you the result.
+
+The installer checks that exactly one matching key exists with only the `read` scope. It also checks the account's read budget. Even a read-only key may allow more access than Kalcp uses. Revoke any exposed or unused key through Kalshi.
 
 ### Private client settings
 
-A trusted local client can supply `KALSHI_API_KEY_ID` and `KALSHI_PRIVATE_KEY_PATH` directly to its child process. A secret manager can provide a file mounted with owner-only permissions and these two bindings to the server process. Use the plain executable without `--config` for this method. The [optional Claude Code plugin](setup.md#claude-code) provides a masked ID field and local file picker. Keep the file in place after selecting it. Inline private keys are unsupported.
+For agent setup, the agent host must accept a protected value, conceal it from the conversation, model and logs, and inject it directly into the compiled helper's finish process as `KALCP_SETUP_KEY_ID`. Alternatively a secret provider can stream the ID through a private process pipe with `--secret-stdin`. The helper requires one source, removes the environment binding before launching any child process and rejects ordinary files or terminal input on the pipe route. Never pass the value through a command string or use shell tracing. A chat question with hidden-looking text is insufficient. [MCP form elicitation](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation) cannot collect sensitive credentials.
 
-### Private local launcher
+The host owns this interaction. Kalcp cannot force a client to provide a private field. Use a trusted, single-user host. An agent or another process with the same file access could read local secrets. Do not share or sync the installation folder.
 
-On macOS or Linux, save the ID as one line in `~/.config/kalshi/drafter.id` and the PEM in `~/.config/kalshi/drafter.key` using a private editor. Run `chmod 600 "$HOME/.config/kalshi/drafter.id" "$HOME/.config/kalshi/drafter.key"`. Save the following as `~/.config/kalshi/start-ticket`, replacing the executable path.
+| Platform | Per-user installation directory |
+| --- | --- |
+| macOS | `~/Library/Application Support/kalcp` |
+| Windows | `%AppData%\kalcp` |
+| Linux | `~/.config/kalcp` or `$XDG_CONFIG_HOME/kalcp` |
 
-```sh
-#!/bin/sh
-set -eu
-KALSHI_API_KEY_ID=$(cat "$HOME/.config/kalshi/drafter.id")
-export KALSHI_API_KEY_ID
-export KALSHI_PRIVATE_KEY_PATH="$HOME/.config/kalshi/drafter.key"
-exec "/absolute/path/to/kalcp" "$@"
-```
+The managed directory contains the executable, a setup lock and a profile. A public profile stores only the selected mode. Signed profiles contain the ID and local key reference. Generated keys are unencrypted PKCS#8 PEMs protected by host access controls. On Unix the directory is owner-only (0700), with keys and profiles created at 0600. On Windows setup applies an owner-only inheritable access list. Keep the computer and backups secure. A pending key survives disconnection so you can resume. Rotation and disconnection preserve earlier key files. Revoke unused registrations and remove retired files only after confirming they are no longer needed.
 
-```sh
-chmod 700 "$HOME/.config/kalshi/start-ticket"
-"$HOME/.config/kalshi/start-ticket" --check-auth
-```
-
-Use the absolute launcher path as the client's command with no arguments. This also works for GUI clients that don't inherit terminal variables. On Windows restrict the PEM's file permissions to your account and use the host's ID and path bindings.
+Existing manually configured servers without a profile may still receive `KALSHI_API_KEY_ID` and `KALSHI_PRIVATE_KEY_PATH` from their private launcher. Kalcp accepts Ed25519 PKCS#8 or 2048-bit RSA PKCS#1 or PKCS#8, up to 16 KiB. Inline private keys are unsupported. An explicit `--config` overrides environment credentials. An invalid profile stops startup.
 
 ### Verify, rotate or disconnect
 
-To recheck the installed account, run `"/absolute/path/to/kalcp" --config "/absolute/path/to/account.json" --check-auth` in a private terminal using the paths setup reported. For a manual connection run `kalcp --check-auth` with the same local credential bindings. It verifies the scope and read budget, prints the tier and limits, then exits. Leave the flag off the MCP command. Restart after any change and check for **Read-only production access verified at startup** in the setup prompt or initialization instructions.
-
-Incomplete settings, inline private keys, unsafe file permissions or failed checks stop startup before the prompt is available. Check the pair, permissions, scope and clock locally. Never send the PEM for troubleshooting. If exposed, revoke the key in Kalshi and replace it.
-
-To return to public mode, remove `--config` and its path from the client registration, remove all credential bindings, switch back to the plain binary and restart. For a POSIX shell, use `unset KALSHI_API_KEY_ID KALSHI_PRIVATE_KEY_PATH KALSHI_PRIVATE_KEY_PEM`. Empty strings count as configured.
+Ask the agent to recheck access, rotate the key or switch to public reads. It verifies changes before activating them. Reload the client and check the reported mode. Disconnecting locally does not revoke a key at Kalshi.
 
 ## What gets sent
 
@@ -62,7 +49,7 @@ A draft uses at most three application requests. At startup Kalcp reads the ID a
 
 ## Troubleshooting
 
-- **Missing or unusable key.** Check the ID, PEM format and production account. For files check the absolute path and owner-only access. No automatic fallback to unsigned requests occurs.
+- **Missing or unusable key.** Retry the private field on the original computer with the ID for the registered public key. A failed signed check never falls back to public automatically.
 - **401 or 403.** Check that the key pair matches and the system clock is synchronized. Kalshi specifies a 30-second timestamp tolerance. A key with extra scopes, missing metadata or an unverified read budget stops startup.
 - **429.** Wait before trying again. Keep one server running so requests share pacing. A 429 blocks the draft, with no automatic retry. Further 429s after each cooldown increase the delay from one to two, four, eight, sixteen and then thirty seconds. The delay resets after more than a minute past the previous cooldown.
 

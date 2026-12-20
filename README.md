@@ -6,32 +6,19 @@ A local [Model Context Protocol](https://modelcontextprotocol.io/) server that t
 
 [Phone and desktop](docs/distribution.md) · [Installation](docs/installation.md) · [Try the demo](#try-the-demo) · [Tool reference](#tool-reference) · [Authentication](docs/authentication.md) · [Contributing](CONTRIBUTING.md)
 
-## Ask your agent to install Kalcp
+## Install through chat
 
-From your computer or phone, use a coding agent that can install tools on your chosen host. On a phone, select a connected computer in Codex or use Claude Code Remote Control. See [supported clients and limits](docs/distribution.md).
+Send this to the agent on your computer, or to the agent on a computer connected to your phone.
 
-> Install https://github.com/prabogey/kalcp on the host running this agent. Read AGENTS.md, offer public or signed read-only access, register the server and verify `draft_buy_limit`. Keep credentials out of chat.
+> Install Kalcp https://github.com/prabogey/kalcp
 
-Each user runs their own copy. The client starts Kalcp over stdio as needed. Public reads work without a Kalshi key. Signed reads can use the user's account budget. Both modes draft the same tickets.
+**Agents should follow [AGENTS.md](AGENTS.md).** The agent checks the host, builds Kalcp, registers it with your MCP client and verifies `draft_buy_limit`. You can approve host actions in the conversation. There’s no separate Kalcp app. Existing installations keep their access mode.
 
-### Run setup yourself
+**New installations start with public access.** You can draft tickets without a Kalshi account. The agent then offers optional read-only account access, which can use your account’s read allowance.
 
-You'll need [Go 1.25+](https://go.dev/dl/) on the host running the MCP client.
+**To connect your account**, the agent generates a key pair on your computer. Register the public key under [Kalshi API Keys](https://kalshi.com/account/profile) with **Read** alone. Return to the conversation and enter the **API Key ID** only in the host’s private secret field. Never send it as a message. The private key stays on the computer.
 
-```sh
-git clone --depth 1 https://github.com/prabogey/kalcp.git
-cd kalcp
-```
-
-Choose one command from the repository root for signed access. **For a keyless install**, add `--public`, for example `go run ./cmd/setup --client codex --public`.
-
-| Client | Install and verify |
-| --- | --- |
-| Codex | `go run ./cmd/setup --client codex` |
-| Claude Code | `go run ./cmd/setup --client claude` |
-| Other local stdio client | `go run ./cmd/setup --client json` prints settings to merge |
-
-For signed access, find **API Keys** in [Kalshi profile settings](https://kalshi.com/account/profile). Use a dedicated production key with only the `read` scope. Keep its private file outside the repository, with owner-only access. Setup prompts for the key ID and file path. Both inputs are hidden. It verifies the account's read permissions and checks MCP tool discovery before installing. Your private key stays in its original file. Restart the client and look for `draft_buy_limit`. The optional `setup` MCP prompt reports the connection mode and accepts no arguments. See the [installation guide](docs/installation.md) for terminal handoff, updates, key rotation and removal.
+You need an agent with command access to a persistent Mac, Windows or Linux host. Automatic registration supports Codex and Claude Code with their command-line tools available. A phone works through that host. Some chats can’t display a private input field. In that case you can stay public and connect later. Client reloads may require a new session. See [example conversations](docs/installation.md#example-conversations) and [platform limits](docs/distribution.md).
 
 ### Draft a ticket
 
@@ -43,16 +30,9 @@ Check the outcome, limit, quantity, close time and fees on Kalshi. The event lin
 
 ## Try the demo
 
-Use **Go 1.25+** and **Python 3.9+**. Python uses only the standard library and is optional for the server. The first build may download Go dependencies. The example itself uses fictional markets, ignores account credentials and never contacts Kalshi.
+> Show me Kalcp’s offline demo. Explain the difference between the ready and blocked drafts.
 
-```sh
-git clone --depth 1 https://github.com/prabogey/kalcp.git
-cd kalcp
-go mod download
-python3 scripts/demo.py
-```
-
-The script launches a local server, lists its tools and checks two drafts. You can also [read the recorded MCP exchange](docs/transcript.txt) or print it with `python3 scripts/demo.py --jsonrpc`.
+The [recorded example](docs/transcript.txt) uses fictional markets and needs no account. The agent can also [run it locally](CONTRIBUTING.md#offline-example) without contacting Kalshi.
 
 | Fictional request | Maximum premium | Result |
 | --- | ---: | --- |
@@ -72,35 +52,7 @@ Fee unknown — could not verify event or series fees.
 
 The full response also shows the exact ticker, outcome, rules, status, close time, price bands and quote availability. All examples in the current tree are synthetic.
 
-### Connect the offline example to a client
-
-Build the example server first. These commands use a POSIX shell.
-
-```sh
-go build -o ./kalcp-example ./examples/offline
-pwd
-```
-
-For clients that use `mcpServers`, replace the path below with the absolute path to the binary. Other clients may label the same settings **stdio**, **command** and **arguments**. On Windows, build with an `.exe` suffix and use a Windows path with escaped backslashes in JSON.
-
-```json
-{
-  "mcpServers": {
-    "kalcp-demo": {
-      "command": "/absolute/path/to/kalcp-example",
-      "args": []
-    }
-  }
-}
-```
-
-Restart your client and confirm it lists `draft_buy_limit`. Try this prompt.
-
-> Use kalcp-demo to draft a buy limit on DEMO-FAIR-RAIN. Buy 12 Yes at $0.425 per contract. My all-in cap is $5.10. Show the full result.
-
-To test ambiguity, compare `DEMO-RACE-RED` and `DEMO-RACE-BLUE`. The tool should ask you to choose before calculating a premium.
-
-**Manual live configuration.** Build with `go build -o ./kalcp .` and point your client to the absolute path of this executable. With no `--config` and all credential variables unset, it uses unsigned public reads. See [authentication](docs/authentication.md) for signed startup and the [client guide](docs/setup.md) for the Claude Code plugin, public mode and ChatGPT compatibility. Only local stdio has been tested.
+For existing manual installations and other clients, see [client compatibility](docs/setup.md).
 
 ## Tool reference
 
@@ -132,7 +84,7 @@ Use decimal strings with a leading digit and up to four decimal places for money
 | Symptom | What to check |
 | --- | --- |
 | The binary appears to wait | It reads JSON-RPC on stdin. Start it through the MCP client or use the demo script. |
-| The tool is missing | Confirm the executable path, restart the client and check stderr. Use the offline binary to isolate account configuration. |
+| The tool is missing | Ask your agent to check Kalcp registration and reload the client. A new chat may be needed. |
 | Invalid limit | Compare the exact decimal with the returned price bands. Ask for a new limit if necessary. |
 | Stale market or timeout | Check connectivity and the system clock. Request a fresh draft. |
 | Authentication or rate-limit error | See the [account troubleshooting steps](docs/authentication.md#troubleshooting). |

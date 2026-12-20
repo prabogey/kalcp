@@ -1,41 +1,23 @@
-# Installing from a phone, desktop or cloud workspace
+# Where Kalcp runs
 
-[Installation commands](installation.md) · [Client configuration](setup.md) · [Account access](authentication.md)
+[Chat setup](installation.md) · [Client compatibility](setup.md) · [Account access](authentication.md)
 
-**Share the GitHub link. Each user chooses the computer or workspace that runs the agent.** The phone can control that agent. The agent needs permission to run Go and register a local stdio MCP server on the chosen host. Kalcp does not require a shared service.
+Share the [repository link](https://github.com/prabogey/kalcp) in a coding agent with access to the computer that will use Kalcp. The agent prepares a per-user executable. The client starts it over standard input and output (stdio). No separate Kalcp app, public endpoint or always-on service is required.
 
-> Install https://github.com/prabogey/kalcp on the host running this agent. Follow AGENTS.md. Start with public reads using --public, register Kalcp for my client and verify draft_buy_limit. Keep any existing signed setup intact. Never ask for keys in chat.
+| Starting point | What must be available |
+| --- | --- |
+| macOS or Linux | A persistent user account, a local stdio client and a shell the agent can use. For a temporary compiler the script uses curl, tar and sha256sum or shasum. |
+| Windows | A persistent user account with private storage supporting Windows access controls and hard links, and permission to run PowerShell scripts. Use the same environment as the target client. A Windows installation and a Linux workspace under WSL are separate. |
+| Phone or tablet | Select a connected computer in [Codex](https://learn.chatgpt.com/docs/remote-connections) or an existing [Claude Code Remote Control session](https://code.claude.com/docs/en/remote-control). Keep that computer online. Availability varies by client, platform and policy. Installation and verification happen there. |
+| Personal remote workspace | It must retain the binary, profile, keys and client settings, permit stdio and have outbound access. An isolated build job cannot install into another computer’s client. |
+| Chat without command access or a URL-only MCP client | Cannot install this local server from a GitHub URL. Select a connected agent with host access. No tunnel or hosted deployment is provided. |
 
-## Where to send that request
+The agent can retrieve the source with Git or a trusted checkout facility. The build needs cached modules or access to Go dependencies. On Intel/AMD 64-bit and ARM64 hosts the preparation scripts can fetch a checksum-pinned [official Go archive](https://go.dev/dl/) if needed. Other architectures need compatible Go 1.25+ already available. The scripts do not change system PATH or install a global compiler. Host policy may restrict downloads or running binaries from temporary storage.
 
-| Starting point | Where the MCP runs | How to proceed |
-| --- | --- | --- |
-| Codex on mobile | Connected Mac or Windows PC | [Pair the computer](https://learn.chatgpt.com/docs/mobile), keep it online, select it and the project in Codex, then send the prompt. [MCP configuration comes from the connected host](https://learn.chatgpt.com/docs/remote-connections). Availability depends on rollout and workspace settings. |
-| Claude Code on mobile or web | The computer running Claude Code | Enable [Remote Control](https://code.claude.com/docs/en/remote-control) on the computer and open its session in the Claude app or browser. Ask that session to install Kalcp. Keep the session available. |
-| Local coding agent | The computer running the client | Run the [installer](installation.md) for Codex, Claude Code or another stdio client. Restart the client to load its updated tool list. |
-| Personal remote workspace | The selected runtime | Check that it permits stdio servers, persists the profile and executable, loads its own MCP settings, and can reach Kalshi. An ephemeral build worker may pass the installer check without making the tool available in later chats. |
-| Regular ChatGPT chat | A connected MCP service | [OpenAI lists direct custom MCP setup as web-only](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt). Eligible workspaces can connect a private stdio server using [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels). This is separate from Codex on mobile. |
-| Claude custom connector | A reachable remote MCP service | [Claude connects from Anthropic's infrastructure](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp). Use Claude Code Remote Control to access an existing computer's stdio tools. |
+Automatic registration uses the [Codex CLI](https://developers.openai.com/codex/mcp/) or [Claude Code CLI](https://code.claude.com/docs/en/mcp). On Windows the helper looks for native .exe commands. A shell-only shim or a desktop client without a reachable CLI may need an agent with its own supported settings integration. A reload may require starting another session.
 
-A phone with only a chat window and no compatible execution host cannot install this Go process from a URL. If a client requires an endpoint, a GitHub repository URL will not work. The installer never opens a port, creates a tunnel or publishes a plugin.
+**A private secret control is a separate capability.** A client that supports MCP, a phone connection or ordinary chat questions may still lack private input for the installer. In that case public setup works and existing signed profiles can be reused. New signed setup waits for a host that can bind the API Key ID privately. Kalcp does not create a secret field in ChatGPT or inherit another connector's login.
 
-## Choosing credentials
+## Verification boundary
 
-**Public access** works for market verification and ticket drafting. On a new installation, `go run ./cmd/setup --public --client codex` needs no terminal input. Use `--client claude` or `--client json` where appropriate. It explicitly ignores inherited credentials. A successful public check confirms tool discovery, with no live market or account request.
-
-**Signed access** is a per-user choice. A user can add it later by running `go run ./cmd/setup --replace` on that host in a private terminal. This keeps the same client entry. Alternatively, use the [manual client configuration](authentication.md#private-client-settings) with the host's private secret controls. A user-controlled secret manager can mount a protected key file for the Kalcp process and supply the ID and absolute path. The file must remain available whenever the process starts. Do not give an agent shell access to a key you would not trust it to read. Other processes running as your user may read the same files.
-
-[Kalshi's public endpoints](https://docs.kalshi.com/getting_started/quick_start_market_data) do not require a key. Signed public requests use the IP budget first and can fall through to the account's [read budget](https://docs.kalshi.com/getting_started/rate_limits). Authentication does not remove rate limits.
-
-[Kalshi's own MCP](https://docs.kalshi.com/getting_started/mcp) offers public discovery and OAuth for portfolio reads and alerts. Keep that connection separate. The [exchange schema](https://docs.kalshi.com/openapi.yaml) specifies an API key, timestamp and signature for both `GET /api_keys` and `GET /account/limits`. These are Kalcp's signed startup checks. A sign-in to a separate MCP does not grant Kalcp those credentials.
-
-## Distribution options
-
-| Method | What it distributes | Fit for Kalcp |
-| --- | --- | --- |
-| GitHub and agent setup | Source, instructions and a per-user installer | Available today. The user chooses the execution host and retains control of credentials. |
-| [MCP bundle](https://github.com/modelcontextprotocol/mcpb) | A local executable and manifest for supported desktop clients | A possible future alternative to a Go toolchain. Requires building, checking and distributing platform artifacts. |
-| [MCP Registry](https://modelcontextprotocol.io/registry/quickstart) | Discovery metadata for packages or remote servers | A listing does not run a service or supply per-user credentials. |
-| [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) | A reachable MCP endpoint | A separate design for URL-only clients. A shared service would need [MCP authorization](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization), isolated user accounts and a separate exchange authentication strategy. |
-
-**Verification boundary.** The local setup and stdio checks were exercised on Linux with temporary client configurations. Signed tests used disposable keys and synthetic exchange responses. Phone pairing, user-specific workspaces, tunnels, interactive sign-in and a live production account remain unverified. No hosted endpoint, bundle release or registry listing is part of this project.
+Offline tests use temporary files, disposable keys, simulated client commands, a local MCP subprocess and synthetic exchange responses. Cross-compilation alone cannot validate Windows access controls, phone pairing, host secret controls, CLI versions, reload behavior or production authentication. Validate those separately in the live-test project.

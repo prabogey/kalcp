@@ -47,12 +47,12 @@ func TestSetupPrompt(t *testing.T) {
 				t.Fatal("missing setup instructions", err)
 			}
 			guide := prompt.Messages[0].Content.(*mcp.TextContent).Text
-			for _, want := range []string{status, "KALSHI_API_KEY_ID", "KALSHI_PRIVATE_KEY_PATH", "Never upload"} {
+			for _, want := range []string{status, "KALCP_SETUP_KEY_ID", "public key", "private secret", "Never upload"} {
 				if !strings.Contains(instructions, want) || !strings.Contains(guide, want) {
 					t.Errorf("missing setup information: %s", want)
 				}
 			}
-			for _, secret := range []string{"test-id", "test-path", "test-secret"} {
+			for _, secret := range []string{"test-id", "test-path", "test-secret", "private terminal", "chmod", "KALSHI_PRIVATE_KEY_PATH"} {
 				if strings.Contains(instructions+guide, secret) {
 					t.Fatal("credential data in setup")
 				}
