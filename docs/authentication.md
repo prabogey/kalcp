@@ -48,7 +48,7 @@ The live binary restricts GET requests to `https://external-api.kalshi.com/trade
 | Valid draft | `/events/{event_ticker}?exclude_markets=true` | Resolve the event's fee override and series. |
 | No override | `/series/{series_ticker}` | Read the parent fee type and multiplier. |
 
-A draft uses at most three application requests. At startup Kalcp reads the ID and file path from the chosen local profile or process environment. It signs the timestamp, method and request path locally. Kalshi receives the key ID, timestamp and signature on signed GETs. The MCP setup instructions report only the mode. Neither the private key nor the user's limit, side, quantity or cap is sent to Kalshi. The MCP client receives the request and draft and may retain them.
+A draft uses at most three application requests. At startup Kalcp reads the ID and file path from the chosen local profile or process environment. It signs the timestamp, method and request path locally. Kalshi receives the key ID, timestamp and signature on signed GETs. The MCP setup instructions report the access mode and, for packaged builds, the public release identity. Neither the private key nor the user's limit, side, quantity or cap is sent to Kalshi. The MCP client receives the request and draft and may retain them.
 
 ## Troubleshooting
 
