@@ -149,7 +149,7 @@ func fixtureRun(t *testing.T, dir, client, action, id string, replace bool, f *f
 	if action == "finish" {
 		o.attempt = f.attempt
 	}
-	err = run(o, &r, paths, id, build, check, f.invoke)
+	err = run(o, &r, paths, id, build, check, f.invoke, nil)
 	if r.Secret != nil {
 		resume, e := parse(r.Secret.Resume)
 		if e != nil || resume.action != "finish" || resume.client != client || resume.replace != replace {
@@ -589,5 +589,20 @@ func TestUnrecognizedPendingFileSurvives(t *testing.T) {
 		if b, err := os.ReadFile(saved[0]); err != nil || string(b) != contents {
 			t.Fatal("changed recovery copy")
 		}
+	}
+}
+
+func TestClaudeMissingEntry(t *testing.T) {
+	message := "No MCP server named \"kalcp\". Run `claude mcp add` to add one."
+	cli := func(string, ...string) ([]byte, []byte, error) { return nil, []byte(message), errors.New("missing") }
+	if found, err := registered(cli, "claude", command{}); err != nil || found {
+		t.Fatal("missed current Claude response")
+	}
+	if _, err := registered(cli, "codex", command{}); err != errInspect {
+		t.Fatal("wrong client accepted")
+	}
+	message = "unexpected " + message
+	if _, err := registered(cli, "claude", command{}); err != errInspect {
+		t.Fatal("ambiguous result accepted")
 	}
 }

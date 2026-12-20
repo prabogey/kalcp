@@ -4,21 +4,25 @@ A local [Model Context Protocol](https://modelcontextprotocol.io/) server that t
 
 **Draft only. No order placed.** Kalcp has one read-only tool, `draft_buy_limit`. It checks the exchange's price grid, calculates the maximum premium and explains fee uncertainty. You decide whether to enter anything on Kalshi.
 
-[Phone and desktop](docs/distribution.md) · [Installation](docs/installation.md) · [Try the demo](#try-the-demo) · [Tool reference](#tool-reference) · [Authentication](docs/authentication.md) · [Contributing](CONTRIBUTING.md)
+[Supported computers](docs/distribution.md) · [Installation](docs/installation.md) · [Try the demo](#try-the-demo) · [Tool reference](#tool-reference) · [Authentication](docs/authentication.md) · [Contributing](CONTRIBUTING.md)
 
 ## Install through chat
 
-Send this to the agent on your computer, or to the agent on a computer connected to your phone.
+Ask an assistant that can run commands on the computer where you use Codex or Claude Code.
 
-> Install Kalcp https://github.com/prabogey/kalcp
+> Install Kalcp from https://github.com/prabogey/kalcp
 
-**Agents should follow [AGENTS.md](AGENTS.md).** The agent checks the host, builds Kalcp, registers it with your MCP client and verifies `draft_buy_limit`. You can approve host actions in the conversation. There’s no separate Kalcp app. Existing installations keep their access mode.
+**Agents should follow [AGENTS.md](AGENTS.md).** Your assistant prepares Kalcp, registers it and verifies its one drafting tool. Review any host approvals in chat. You need no terminal, developer tools or configuration edits.
 
-**New installations start with public access.** You can draft tickets without a Kalshi account. The agent then offers optional read-only account access, which can use your account’s read allowance.
+**Stay public** to draft tickets without signing in. A new default installation starts here. A repeat install keeps your existing access.
 
-**To connect your account**, the agent generates a key pair on your computer. Register the public key under [Kalshi API Keys](https://kalshi.com/account/profile) with **Read** alone. Return to the conversation and enter the **API Key ID** only in the host’s private secret field. Never send it as a message. The private key stays on the computer.
+**Connect Kalshi** to use your account’s read allowance. You can also ask for both steps at once.
 
-You need an agent with command access to a persistent Mac, Windows or Linux host. Automatic registration supports Codex and Claude Code with their command-line tools available. A phone works through that host. Some chats can’t display a private input field. In that case you can stay public and connect later. Client reloads may require a new session. See [example conversations](docs/installation.md#example-conversations) and [platform limits](docs/distribution.md).
+> Install Kalcp from https://github.com/prabogey/kalcp and connect my Kalshi account.
+
+Kalcp opens a temporary setup tab on this computer. Copy the public key, register it in [Kalshi API Keys](https://kalshi.com/account/profile) with **Read** alone, then paste the **API Key ID** into Kalcp’s masked field. Never send it in chat. The private key stays on the computer. Select **Verify and connect**. After success you can close setup. Restart your client if an existing chat still shows public mode.
+
+Installation and runtime require a Mac, Windows or Linux computer. New account registration needs a graphical desktop and browser. Mobile installation and pairing are unavailable. See [examples and recovery](docs/installation.md) and [platform requirements](docs/distribution.md).
 
 ### Draft a ticket
 

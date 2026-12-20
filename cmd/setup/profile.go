@@ -73,11 +73,17 @@ func (i installation) commit(check func(string, string, bool) error, register fu
 	// Keep the old files in the private staging directory until the client
 	// confirms registration. Hard links preserve modes, ACLs and contents.
 	var files [][2]string
-	if !keepBinary {
+	// On a first install write the verified profile first. If setup is killed
+	// between renames, --reuse can recover a missing executable. A binary
+	// without a profile is ambiguous and must never be overwritten.
+	if !keepBinary && (reuse || replace) {
 		files = append(files, [2]string{binary, target})
 	}
 	if !reuse {
 		files = append(files, [2]string{profile, account})
+	}
+	if !keepBinary && !reuse && !replace {
+		files = append(files, [2]string{binary, target})
 	}
 	type change struct {
 		path    string

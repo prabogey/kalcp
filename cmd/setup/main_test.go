@@ -5,9 +5,11 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -30,6 +32,7 @@ func TestMain(m *testing.M) {
 		http.DefaultTransport = fixtureTransport{}
 		client, _, err := kalshi.New(context.Background(), os.Args[2], false)
 		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
 		mode := mcpserver.Signed
@@ -48,15 +51,38 @@ func TestMain(m *testing.M) {
 type fixtureTransport struct{}
 
 func (fixtureTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req.Method != "GET" || req.Header.Get("KALSHI-ACCESS-SIGNATURE") == "" || req.Header.Get("KALSHI-ACCESS-KEY") != "test-key" {
+	id := req.Header.Get("KALSHI-ACCESS-KEY")
+	sig, err := base64.StdEncoding.DecodeString(req.Header.Get("KALSHI-ACCESS-SIGNATURE"))
+	if req.Method != "GET" || err != nil || len(sig) == 0 {
 		return nil, errors.New("expected signed read")
+	}
+	if encoded := os.Getenv("KALCP_TEST_PUBLIC"); encoded != "" {
+		pub, err := base64.StdEncoding.DecodeString(encoded)
+		message := req.Header.Get("KALSHI-ACCESS-TIMESTAMP") + req.Method + req.URL.Path
+		if err != nil || len(pub) != ed25519.PublicKeySize || !ed25519.Verify(pub, []byte(message), sig) {
+			return &http.Response{StatusCode: 401, Body: http.NoBody}, nil
+		}
+	}
+	scopes := `["read"]`
+	switch id {
+	case "test-key", "fixture-PRIVATE-marker":
+	case "fixture-EXCESS-marker":
+		scopes = `["read","write::trade"]`
+	case "fixture-OFFLINE-marker":
+		return nil, errors.New("synthetic outage")
+	case "fixture-BUDGET-marker":
+	default:
+		return &http.Response{StatusCode: 401, Body: http.NoBody}, nil
 	}
 	var body string
 	switch req.URL.Path {
 	case "/trade-api/v2/api_keys":
-		body = `{"api_keys":[{"api_key_id":"test-key","scopes":["read"]}]}`
+		body = fmt.Sprintf(`{"api_keys":[{"api_key_id":"%s","scopes":%s}]}`, id, scopes)
 	case "/trade-api/v2/account/limits":
 		body = `{"usage_tier":"basic","read":{"refill_rate":200,"bucket_capacity":600}}`
+		if id == "fixture-BUDGET-marker" {
+			body = "{}"
+		}
 	default:
 		return nil, errors.New("unexpected read")
 	}

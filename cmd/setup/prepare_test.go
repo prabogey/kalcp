@@ -32,7 +32,7 @@ func TestPrepareScript(t *testing.T) {
 		[ -z "${KALCP_SETUP_KEY_ID-}${KALSHI_API_KEY_ID-}" ] || exit 99
 		case "$1" in
 			version) echo "go version go$VERSION linux/amd64" ;;
-			build) [ "$6" = . ] && [ "$7" = ./cmd/setup ] && : > "$5/setup" ;;
+			build) [ "$CGO_ENABLED" = 0 ] && [ "$2" = -buildvcs=false ] && [ "$7" = . ] && [ "$8" = ./cmd/setup ] && : > "$6/setup" ;;
 			*) exit 2 ;;
 		esac`)
 	stub("curl", `for arg do last=$arg; done
