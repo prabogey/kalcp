@@ -22,7 +22,7 @@ func TestSetupActions(t *testing.T) {
 	if err != nil || o.action != "status" || o.client != "auto" {
 		t.Fatal("default should only inspect")
 	}
-	for _, args := range [][]string{{"--install", "--public"}, {"--install", "--secret-stdin"}, {"--reuse", "--replace"}, {"--finish", "--prepare-key"}, {"--key-id", "synthetic-secret"}, {"--finish", "synthetic-secret"}, {"--replace"}} {
+	for _, args := range [][]string{{"--install", "--public"}, {"--install", "--secret-stdin"}, {"--reuse", "--replace"}, {"--finish", "--prepare-key"}, {"--finish"}, {"--cancel", "--attempt", "stale"}, {"--key-id", "synthetic-secret"}, {"--finish", "synthetic-secret"}, {"--replace"}} {
 		if _, err := parse(args); err != errOptions {
 			t.Fatal("accepted ambiguous or sensitive arguments")
 		}
@@ -84,6 +84,7 @@ type fakeClient struct {
 	entry                 command
 	adds                  int
 	failAdd, failReadback bool
+	keys, attempt         string
 }
 
 func (f *fakeClient) invoke(name string, args ...string) ([]byte, []byte, error) {
@@ -125,7 +126,7 @@ func (f *fakeClient) invoke(name string, args ...string) ([]byte, []byte, error)
 	return nil, nil, nil
 }
 
-func fixtureRun(t *testing.T, dir, client, action, id string, replace bool, cli clientCLI) (result, error) {
+func fixtureRun(t *testing.T, dir, client, action, id string, replace bool, f *fakeClient) (result, error) {
 	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
@@ -134,7 +135,22 @@ func fixtureRun(t *testing.T, dir, client, action, id string, replace bool, cli 
 	build := func(path string, _ bool) error { return os.WriteFile(path, []byte("candidate-"+action), 0700) }
 	check := func(_ string, profile string, public bool) error { return verify(exe, profile, public) }
 	r := result{Client: client}
-	err = run(options{action: action, replace: replace}, &r, dir, id, build, check, cli)
+	paths := setupPaths{dir, dir}
+	if f.keys != "" {
+		paths.keys = f.keys
+	}
+	o := options{action: action, replace: replace}
+	if action == "finish" {
+		o.attempt = f.attempt
+	}
+	err = run(o, &r, paths, id, build, check, f.invoke)
+	if r.Secret != nil {
+		resume, e := parse(r.Secret.Resume)
+		if e != nil || resume.action != "finish" || resume.client != client || resume.replace != replace {
+			t.Fatal("invalid resume arguments")
+		}
+		f.attempt = resume.attempt
+	}
 	data, _ := json.Marshal(r)
 	output := string(data) + fmt.Sprint(err)
 	for _, secret := range []string{"test-key", "rejected-key", "synthetic-secret", "PRIVATE KEY", "key_id", "private_key_path"} {
@@ -152,7 +168,7 @@ func TestAgentConversation(t *testing.T) {
 			f := &fakeClient{t: t}
 			step := func(action, id string) result {
 				t.Helper()
-				r, err := fixtureRun(t, dir, client, action, id, false, f.invoke)
+				r, err := fixtureRun(t, dir, client, action, id, false, f)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -170,7 +186,7 @@ func TestAgentConversation(t *testing.T) {
 			}
 			prepare := step("prepare-key", "")
 			block, _ := pem.Decode([]byte(prepare.PublicKey))
-			if block == nil || block.Type != "PUBLIC KEY" || prepare.Secret == nil || prepare.Secret.Environment != secretName || prepare.Secret.Label != "Kalshi API Key ID" || !slices.Equal(prepare.Secret.Resume, []string{"--finish", "--client", client}) {
+			if block == nil || block.Type != "PUBLIC KEY" || prepare.Secret == nil || prepare.Secret.Environment != secretName || prepare.Secret.Label != "Kalshi API Key ID" || !slices.Equal(prepare.Secret.Resume, []string{"--finish", "--client", client, "--attempt", fingerprint(prepare.PublicKey)}) {
 				t.Fatal("missing public registration data")
 			}
 			pub, err := x509.ParsePKIXPublicKey(block.Bytes)
@@ -184,7 +200,7 @@ func TestAgentConversation(t *testing.T) {
 				t.Fatal("retry changed public key")
 			}
 			for _, bad := range []string{"", "synthetic-secret\nsecond-line", "rejected-key"} {
-				if _, err := fixtureRun(t, dir, client, "finish", bad, false, f.invoke); err == nil {
+				if _, err := fixtureRun(t, dir, client, "finish", bad, false, f); err == nil {
 					t.Fatal("invalid binding succeeded")
 				}
 				if step("status", "").Mode != "public" || step("prepare-key", "").PublicKey != prepare.PublicKey {
@@ -216,15 +232,15 @@ func TestAgentConversation(t *testing.T) {
 				t.Fatal("reinstall changed mode or duplicated registration")
 			}
 			for _, action := range []string{"public", "prepare-key", "finish"} {
-				if _, err := fixtureRun(t, dir, client, action, "", false, f.invoke); err != errRotate {
+				if _, err := fixtureRun(t, dir, client, action, "", false, f); err != errRotate {
 					t.Fatal("signed profile unprotected")
 				}
 			}
-			rotate, err := fixtureRun(t, dir, client, "prepare-key", "", true, f.invoke)
+			rotate, err := fixtureRun(t, dir, client, "prepare-key", "", true, f)
 			if err != nil || rotate.PublicKey == prepare.PublicKey {
 				t.Fatal("rotation reused active key")
 			}
-			if r, err := fixtureRun(t, dir, client, "public", "", true, f.invoke); err != nil || r.Mode != "public" {
+			if r, err := fixtureRun(t, dir, client, "public", "", true, f); err != nil || r.Mode != "public" {
 				t.Fatal("explicit disconnect failed")
 			}
 			if key, err := publicKey(profile.KeyPath); err != nil || key != prepare.PublicKey {
@@ -239,10 +255,10 @@ func TestRegistrationFailures(t *testing.T) {
 		t.Run(cause, func(t *testing.T) {
 			dir := t.TempDir()
 			f := &fakeClient{t: t}
-			if _, err := fixtureRun(t, dir, "codex", "install", "", false, f.invoke); err != nil {
+			if _, err := fixtureRun(t, dir, "codex", "install", "", false, f); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := fixtureRun(t, dir, "codex", "prepare-key", "", false, f.invoke); err != nil {
+			if _, err := fixtureRun(t, dir, "codex", "prepare-key", "", false, f); err != nil {
 				t.Fatal(err)
 			}
 			switch cause {
@@ -255,7 +271,7 @@ func TestRegistrationFailures(t *testing.T) {
 				f.entry = command{}
 				f.failReadback = true
 			}
-			if _, err := fixtureRun(t, dir, "codex", "finish", "test-key", false, f.invoke); err == nil {
+			if _, err := fixtureRun(t, dir, "codex", "finish", "test-key", false, f); err == nil {
 				t.Fatal("unconfirmed registration succeeded")
 			}
 			if cause == "conflict" && f.adds != 1 {
@@ -364,13 +380,13 @@ func TestMissingLegacyKeyNeedsExplicitChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := &fakeClient{t: t}
-	if _, err := fixtureRun(t, dir, "codex", "install", "", false, f.invoke); err == nil || f.adds != 0 {
+	if _, err := fixtureRun(t, dir, "codex", "install", "", false, f); err == nil || f.adds != 0 {
 		t.Fatal("silently switched modes")
 	}
-	if _, err := fixtureRun(t, dir, "codex", "public", "", false, f.invoke); err != errRotate {
+	if _, err := fixtureRun(t, dir, "codex", "public", "", false, f); err != errRotate {
 		t.Fatal("lost protection for existing profile")
 	}
-	if r, err := fixtureRun(t, dir, "codex", "public", "", true, f.invoke); err != nil || r.Mode != "public" {
+	if r, err := fixtureRun(t, dir, "codex", "public", "", true, f); err != nil || r.Mode != "public" {
 		t.Fatal("could not explicitly disconnect missing key")
 	}
 }
@@ -378,18 +394,151 @@ func TestMissingLegacyKeyNeedsExplicitChange(t *testing.T) {
 func TestIdenticalBuildKeepsInstalledExecutable(t *testing.T) {
 	dir := t.TempDir()
 	f := &fakeClient{t: t}
-	if _, err := fixtureRun(t, dir, "claude", "install", "", false, f.invoke); err != nil {
+	if _, err := fixtureRun(t, dir, "claude", "install", "", false, f); err != nil {
 		t.Fatal(err)
 	}
 	before, err := os.Stat(f.entry.Command)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := fixtureRun(t, dir, "claude", "install", "", false, f.invoke); err != nil {
+	if _, err := fixtureRun(t, dir, "claude", "install", "", false, f); err != nil {
 		t.Fatal(err)
 	}
 	after, err := os.Stat(f.entry.Command)
 	if err != nil || !os.SameFile(before, after) {
 		t.Fatal("replaced a running copy unnecessarily")
+	}
+}
+
+func TestWindowsKeysStayLocal(t *testing.T) {
+	root := t.TempDir()
+	roaming, local := filepath.Join(root, "Roaming"), filepath.Join(root, "Local")
+	paths := hostPaths("windows", roaming, local)
+	if paths.install != filepath.Join(roaming, "kalcp") || paths.keys != filepath.Join(local, "kalcp") {
+		t.Fatal("wrong Windows paths")
+	}
+	for _, bad := range []string{"", "relative", roaming, filepath.Join(roaming, "subdir")} {
+		if err := hostPaths("windows", roaming, bad).secureKeys(true); err != errPrivate {
+			t.Fatal("unsafe local storage accepted")
+		}
+	}
+	f := &fakeClient{t: t, keys: paths.keys}
+	for _, action := range []string{"install", "prepare-key", "finish", "reuse"} {
+		if _, err := fixtureRun(t, paths.install, "codex", action, "test-key", false, f); err != nil {
+			t.Fatal(err)
+		}
+		if action == "prepare-key" {
+			if _, err := os.Stat(filepath.Join(paths.keys, "pending")); err != nil {
+				t.Fatal("missing local pending state")
+			}
+		}
+	}
+	if f.entry.Command != filepath.Join(paths.install, executable()) || f.adds != 1 {
+		t.Fatal("registration changed")
+	}
+	ref, err := kalshi.ReadProfile(filepath.Join(paths.install, "account.json"))
+	if err != nil || filepath.Dir(ref.KeyPath) != paths.keys {
+		t.Fatal("key outside local storage")
+	}
+	files, err := os.ReadDir(paths.install)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		if strings.HasSuffix(file.Name(), ".pem") || file.Name() == "pending" {
+			t.Fatal("roaming private material")
+		}
+	}
+}
+
+func TestDisconnectInvalidatesDelayedFinish(t *testing.T) {
+	dir := t.TempDir()
+	f := &fakeClient{t: t}
+	for _, action := range []string{"prepare-key", "finish", "prepare-key"} {
+		if _, err := fixtureRun(t, dir, "codex", action, "test-key", true, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stale := f.attempt
+	if _, err := fixtureRun(t, dir, "codex", "public", "", true, f); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixtureRun(t, dir, "codex", "finish", "test-key", true, f); err != errPending {
+		t.Fatal("late authorization reconnected account")
+	}
+	if _, err := fixtureRun(t, dir, "codex", "prepare-key", "", false, f); err != nil {
+		t.Fatal(err)
+	}
+	if f.attempt == stale {
+		t.Fatal("reused cancelled authorization")
+	}
+	f.attempt = stale
+	if _, err := fixtureRun(t, dir, "codex", "finish", "test-key", true, f); err != errExpired {
+		t.Fatal("stale callback accepted on new attempt")
+	}
+	if r, err := fixtureRun(t, dir, "codex", "status", "", false, f); err != nil || r.Mode != "public" {
+		t.Fatal("late callback changed access")
+	}
+}
+
+func TestCancelAndRestartDamagedSetup(t *testing.T) {
+	for _, damage := range []string{"missing key", "truncated pointer", "cancelled"} {
+		t.Run(damage, func(t *testing.T) {
+			dir := t.TempDir()
+			f := &fakeClient{t: t}
+			for _, action := range []string{"prepare-key", "finish"} {
+				if _, err := fixtureRun(t, dir, "codex", action, "test-key", false, f); err != nil {
+					t.Fatal(err)
+				}
+			}
+			account := filepath.Join(dir, "account.json")
+			current, err := kalshi.ReadProfile(account)
+			if err != nil {
+				t.Fatal(err)
+			}
+			first, err := fixtureRun(t, dir, "codex", "prepare-key", "", true, f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			path, err := pendingKey(dir, false, current)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch damage {
+			case "missing key":
+				err = os.Remove(path)
+			case "truncated pointer":
+				err = os.Truncate(filepath.Join(dir, "pending"), 2)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if damage != "cancelled" {
+				if _, err := fixtureRun(t, dir, "codex", "prepare-key", "", true, f); err != errPending {
+					t.Fatal("damaged key reused")
+				}
+			}
+			if _, err := fixtureRun(t, dir, "codex", "cancel", "", false, f); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := fixtureRun(t, dir, "codex", "finish", "test-key", true, f); err != errPending {
+				t.Fatal("cancelled callback accepted")
+			}
+			next, err := fixtureRun(t, dir, "codex", "prepare-key", "", true, f)
+			if err != nil || next.PublicKey == first.PublicKey {
+				t.Fatal("could not restart rotation")
+			}
+			if damage != "missing key" {
+				if key, err := publicKey(path); err != nil || key != first.PublicKey {
+					t.Fatal("deleted old key")
+				}
+			}
+			if after, err := kalshi.ReadProfile(account); err != nil || after != current {
+				t.Fatal("changed active profile")
+			}
+			if _, err := publicKey(current.KeyPath); err != nil {
+				t.Fatal("lost active key")
+			}
+		})
 	}
 }

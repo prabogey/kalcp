@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/prabogey/kalcp/internal/kalshi"
 )
@@ -153,7 +154,7 @@ func sameBinary(a, b string) bool {
 		return string(h.Sum(nil)), nil
 	}
 	info, err := os.Lstat(b)
-	if err != nil || !info.Mode().IsRegular() {
+	if err != nil || !info.Mode().IsRegular() || (runtime.GOOS != "windows" && info.Mode().Perm()&0100 == 0) {
 		return false
 	}
 	first, err := digest(a)

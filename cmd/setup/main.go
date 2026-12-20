@@ -32,7 +32,7 @@ var (
 )
 
 type options struct {
-	client, action              string
+	client, action, attempt     string
 	replace, bundle, secretPipe bool
 }
 
@@ -44,8 +44,9 @@ func parse(args []string) (options, error) {
 	flags.StringVar(&o.client, "client", "auto", "auto, codex, claude or json")
 	flags.BoolVar(&o.replace, "replace", false, "confirm changing an existing signed profile")
 	flags.BoolVar(&o.bundle, "bundle", false, "use the server built alongside this helper by the preparation script")
+	flags.StringVar(&o.attempt, "attempt", "", "public key fingerprint from the current setup request")
 	flags.BoolVar(&o.secretPipe, "secret-stdin", false, "accept a private pipe from the agent secret store on finish")
-	actions := []string{"status", "install", "reuse", "public", "prepare-key", "finish"}
+	actions := []string{"status", "install", "reuse", "public", "prepare-key", "finish", "cancel"}
 	for _, action := range actions {
 		flags.Bool(action, false, action)
 	}
@@ -63,7 +64,7 @@ func parse(args []string) (options, error) {
 	if o.action == "" {
 		o.action = "status"
 	}
-	if o.secretPipe && o.action != "finish" {
+	if (o.attempt != "") != (o.action == "finish") || (o.secretPipe && o.action != "finish") {
 		return o, errOptions
 	}
 	if o.replace && o.action != "public" && o.action != "prepare-key" && o.action != "finish" {
@@ -128,7 +129,7 @@ func main() {
 		err = secretErr
 	}
 	r := result{Host: runtime.GOOS + "/" + runtime.GOARCH}
-	if err == nil {
+	if err == nil && o.action != "cancel" {
 		r.Client, err = selectClient(o.client, findCLI, os.Getenv)
 	}
 	if err == nil {
@@ -136,7 +137,8 @@ func main() {
 		if e != nil || !filepath.IsAbs(base) {
 			err = errPrivate
 		} else {
-			err = run(o, &r, filepath.Join(base, "kalcp"), id, build, verify, runCLI)
+			paths := hostPaths(runtime.GOOS, base, os.Getenv("LOCALAPPDATA"))
+			err = run(o, &r, paths, id, build, verify, runCLI)
 		}
 	}
 	if err != nil {
@@ -180,7 +182,8 @@ func currentProfile(account, target string) (kalshi.Profile, string, error) {
 	return ref, "signed", nil
 }
 
-func run(o options, r *result, dir, id string, buildServer func(string, bool) error, check func(string, string, bool) error, cli clientCLI) error {
+func run(o options, r *result, paths setupPaths, id string, buildServer func(string, bool) error, check func(string, string, bool) error, cli clientCLI) error {
+	dir := paths.install
 	if o.action != "status" {
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			return errPrivate
@@ -224,8 +227,23 @@ func run(o options, r *result, dir, id string, buildServer func(string, bool) er
 	if reuse && mode == "none" {
 		return errProfile
 	}
-	if mode == "signed" && !reuse && !o.replace {
+	if mode == "signed" && !reuse && !o.replace && o.action != "cancel" {
 		return errRotate
+	}
+
+	if o.action == "prepare-key" || o.action == "finish" || o.action == "public" || o.action == "cancel" {
+		if err := paths.secureKeys(o.action == "prepare-key"); err != nil {
+			return err
+		}
+	}
+	if o.action == "public" || o.action == "cancel" {
+		if err := cancelPending(paths.keys, current); err != nil {
+			return err
+		}
+		if o.action == "cancel" {
+			r.Next = "I cancelled the pending connection. Your saved access and key files are unchanged."
+			return nil
+		}
 	}
 
 	server := command{target, []string{"--config", account}}
@@ -238,7 +256,7 @@ func run(o options, r *result, dir, id string, buildServer func(string, bool) er
 		ref = current
 	}
 	if o.action == "prepare-key" || o.action == "finish" {
-		path, err := pendingKey(dir, o.action == "prepare-key", current)
+		path, err := pendingKey(paths.keys, o.action == "prepare-key", current)
 		if err != nil {
 			return err
 		}
@@ -247,7 +265,7 @@ func run(o options, r *result, dir, id string, buildServer func(string, bool) er
 			if err != nil {
 				return err
 			}
-			resume := []string{"--finish", "--client", r.Client}
+			resume := []string{"--finish", "--client", r.Client, "--attempt", fingerprint(r.PublicKey)}
 			if o.bundle {
 				resume = append(resume, "--bundle")
 			}
@@ -258,7 +276,7 @@ func run(o options, r *result, dir, id string, buildServer func(string, bool) er
 			r.Next = "Register this public key with read access only at https://kalshi.com/account/profile. Enter the API Key ID only in the host's private secret field."
 			return nil
 		}
-		ref, err = signedProfile(path, id)
+		ref, err = signedProfile(path, id, o.attempt)
 		if err != nil {
 			return err
 		}
@@ -287,7 +305,7 @@ func run(o options, r *result, dir, id string, buildServer func(string, bool) er
 		return err
 	}
 	if o.action == "finish" {
-		os.Remove(filepath.Join(dir, "pending"))
+		os.Remove(filepath.Join(paths.keys, "pending"))
 	}
 	r.Mode = "signed"
 	if ref.Public {

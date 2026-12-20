@@ -68,3 +68,23 @@ func TestClientOutsideShellPath(t *testing.T) {
 		t.Fatal("missed the user's client")
 	}
 }
+
+func TestRepairMissingExecuteBit(t *testing.T) {
+	dir := t.TempDir()
+	f := &fakeClient{t: t}
+	if _, err := fixtureRun(t, dir, "codex", "install", "", false, f); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(f.entry.Command, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixtureRun(t, dir, "codex", "install", "", false, f); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(f.entry.Command); err != nil || info.Mode().Perm()&0100 == 0 {
+		t.Fatal("executable was not repaired")
+	}
+	if f.adds != 1 {
+		t.Fatal("recreated registration")
+	}
+}

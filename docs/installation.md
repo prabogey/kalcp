@@ -4,7 +4,7 @@
 
 Send **“Install Kalcp https://github.com/prabogey/kalcp”** in the chat connected to the computer that will run Kalcp. Leave that computer online. If the agent asks for permission to build or update your client’s settings, review the request in chat.
 
-On a new install the agent connects public market data first. That is enough to draft a ticket. Connecting a Kalshi account is optional. You can also say “Install Kalcp with public access only” or “Set up signed reads only.” A repeat installation keeps your current mode.
+On a new install the agent connects public market data first. That is enough to draft a ticket. Connecting a Kalshi account is optional. You can also say “Install Kalcp with public access only” or “Set up signed reads only.” A repeat installation keeps your current mode by default. For public only, the agent uses `--public` directly and confirms before changing a shared signed profile. For signed only, it checks `--status` first and uses `--reuse` if already signed. Only a new connection needs private input.
 
 ## Example conversations
 
@@ -68,7 +68,8 @@ The agent invokes the returned executable with `--bundle` and one action. Keep t
 | `--status` or no action | Report host, client and saved mode without installing or checking the account online. |
 | `--install` | Start public if new, otherwise verify and reuse the existing profile. |
 | `--prepare-key` | Create or recover the pending key. Share only the public PEM. |
-| `--finish` | Use the host’s one-time secret binding to verify and activate signed access. |
+| `--finish --attempt …` | Resume the current authorization using the returned arguments and a private secret binding. |
+| `--cancel` | Abandon the pending authorization. The active profile, registrations and key files stay intact. |
 | `--reuse` | Rebuild and verify an existing profile, including registration repair. |
 | `--public` | Choose unsigned reads. Changing a signed setup requires `--replace`. |
 
@@ -85,10 +86,12 @@ After key preparation the JSON includes a `secret_request` describing the native
   "secret_request": {
     "label": "Kalshi API Key ID",
     "environment": "KALCP_SETUP_KEY_ID",
-    "resume_args": ["--finish", "--client", "codex", "--bundle"]
+    "resume_args": ["--finish", "--client", "codex", "--attempt", "a567280a2c3030b206e73ce27bce8bc1", "--bundle"]
   }
 }
 ```
+
+The example fingerprint is fictional. Use the exact `resume_args` from the latest preparation. The fingerprint identifies the public key. Cancelling or explicitly choosing public access invalidates that attempt, so a late response cannot reconnect the account.
 
 The host displays its own protected field, invokes the same compiled helper with those nonsecret arguments and supplies the secret directly to that process. A host with private pipe support can append `--secret-stdin` and stream the ID through a dedicated pipe instead of binding the environment variable. Close the pipe to finish. Never substitute the secret into command text, send it through an agent tool or request it in MCP. The agent sees only the helper's status. If the host cannot provide either binding, leave the current mode alone.
 
@@ -101,6 +104,8 @@ The helper detects Codex and Claude Code through session markers and available c
 | Situation | Agent response |
 | --- | --- |
 | Phone disconnects or the build directory disappears | Rejoin the same host and user. Rebuild if needed. Check status. Repeat key preparation to show the same public key. |
+| Pending key missing or damaged | Confirm the original host and ask whether to start over. If confirmed, use `--cancel`, repeat preparation and register the new public key. Revoke any abandoned registration at Kalshi. |
+| User cancels while connecting | Release the private input and run `--cancel`. Leave the existing profile in place. |
 | Key ID rejected | Check the host clock and production account. Offer the private field again and retry finish. Never request a screenshot. |
 | Additional permissions or no Read option | Stop signed setup. Only a dedicated Read key qualifies. Keep the prior mode. |
 | Client missing or ambiguous | Select the intended host or ask which available client to use. Never create a duplicate entry. |

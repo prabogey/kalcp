@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/pem"
@@ -21,9 +22,88 @@ const secretName = "KALCP_SETUP_KEY_ID"
 
 var (
 	errPrivate = errors.New("I couldn't secure Kalcp's storage. Retry on a private, writable host")
-	errPending = errors.New("I couldn't find a usable pending key on this computer. Resume on the original host or prepare a key there")
+	errPending = errors.New("I couldn't use the pending key. Check the original host, or cancel this attempt and start over with a new public key")
+	errExpired = errors.New("That connection request is out of date. Resume the latest request on this host")
 	errSecret  = errors.New("I need the API Key ID in the private secret field. Retry there or keep the current setup. Never send it in chat")
 )
+
+// The installed command and profile must stay at their registered paths.
+// Windows generated keys and pending state must never use the roaming root.
+type setupPaths struct{ install, keys string }
+
+func hostPaths(platform, config, local string) setupPaths {
+	install := filepath.Join(config, "kalcp")
+	if platform != "windows" {
+		return setupPaths{install, install}
+	}
+	if !filepath.IsAbs(local) || within(config, local) {
+		return setupPaths{install: install}
+	}
+	return setupPaths{install, filepath.Join(local, "kalcp")}
+}
+
+func within(parent, path string) bool {
+	rel, err := filepath.Rel(parent, path)
+	return err == nil && filepath.IsLocal(rel)
+}
+
+func (p setupPaths) secureKeys(create bool) error {
+	// Unix uses the installation directory, already secured under the setup lock.
+	if p.keys == p.install {
+		return nil
+	}
+	if p.keys == "" {
+		return errPrivate
+	}
+	if create && os.MkdirAll(p.keys, 0700) != nil {
+		return errPrivate
+	}
+	info, err := os.Lstat(p.keys)
+	if !create && errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil || !info.IsDir() || !outsideCheckout(p.keys) {
+		return errPrivate
+	}
+	roaming, err := filepath.EvalSymlinks(filepath.Dir(p.install))
+	if err != nil {
+		return errPrivate
+	}
+	resolved, err := filepath.EvalSymlinks(p.keys)
+	if err != nil || within(roaming, resolved) {
+		return errPrivate
+	}
+	return secureDirectory(p.keys)
+}
+
+// Clear only the small setup pointer. Never delete its target or an
+// existing account key, including through a hard link.
+func cancelPending(dir string, current kalshi.Profile) error {
+	marker := filepath.Join(dir, "pending")
+	info, err := os.Lstat(marker)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 32 {
+		return errPending
+	}
+	if current.KeyPath != "" {
+		key, err := os.Stat(current.KeyPath)
+		if (err == nil && os.SameFile(info, key)) || (err != nil && !errors.Is(err, os.ErrNotExist)) {
+			return errPrivate
+		}
+	}
+	if os.Remove(marker) != nil {
+		return errPrivate
+	}
+	return nil
+}
+
+// A delayed callback cannot authorize a subsequent, unrelated attempt.
+func fingerprint(public string) string {
+	sum := sha256.Sum256([]byte(public))
+	return hex.EncodeToString(sum[:16])
+}
 
 // Each attempt gets its own permanent key. Only the pointer is temporary.
 // Losing a connection between turns must never regenerate a registered key.
@@ -139,13 +219,17 @@ func publicKey(path string) (string, error) {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pub})), nil
 }
 
-func signedProfile(path, id string) (kalshi.Profile, error) {
+func signedProfile(path, id, attempt string) (kalshi.Profile, error) {
 	id = strings.TrimSpace(id)
 	if !kalshi.ValidKeyID(id) {
 		return kalshi.Profile{}, errSecret
 	}
-	if _, err := publicKey(path); err != nil {
+	pub, err := publicKey(path)
+	if err != nil {
 		return kalshi.Profile{}, err
+	}
+	if attempt != fingerprint(pub) {
+		return kalshi.Profile{}, errExpired
 	}
 	return kalshi.Profile{KeyID: id, KeyPath: path}, nil
 }

@@ -22,10 +22,10 @@ The host owns this interaction. Kalcp cannot force a client to provide a private
 | Platform | Per-user installation directory |
 | --- | --- |
 | macOS | `~/Library/Application Support/kalcp` |
-| Windows | `%AppData%\kalcp` |
+| Windows | `%APPDATA%\kalcp` for the executable and profile. Generated keys and pending authorization stay under `%LOCALAPPDATA%\kalcp`. |
 | Linux | `~/.config/kalcp` or `$XDG_CONFIG_HOME/kalcp` |
 
-The managed directory contains the executable, a setup lock and a profile. A public profile stores only the selected mode. Signed profiles contain the ID and local key reference. Generated keys are unencrypted PKCS#8 PEMs protected by host access controls. On Unix the directory is owner-only (0700), with keys and profiles created at 0600. On Windows setup applies an owner-only inheritable access list. Keep the computer and backups secure. A pending key survives disconnection so you can resume. Rotation and disconnection preserve earlier key files. Revoke unused registrations and remove retired files only after confirming they are no longer needed.
+The managed directory contains the executable, a setup lock and a profile. A public profile stores only the selected mode. Signed profiles contain the ID and local key reference. Generated keys are unencrypted PKCS#8 PEMs protected by host access controls. On Unix the directory is owner-only (0700), with keys and profiles created at 0600. On Windows setup applies an owner-only inheritable access list. If a separate local directory cannot be secured, setup stops before generating a key. Existing keys keep their original paths. Keep the computer and backups secure. A pending key survives a dropped connection so you can resume. Cancelling or switching to public access invalidates the pending request. Rotation and disconnection preserve earlier key files. Revoke unused registrations and remove retired files only after confirming they are no longer needed.
 
 Existing manually configured servers without a profile may still receive `KALSHI_API_KEY_ID` and `KALSHI_PRIVATE_KEY_PATH` from their private launcher. Kalcp accepts Ed25519 PKCS#8 or 2048-bit RSA PKCS#1 or PKCS#8, up to 16 KiB. Inline private keys are unsupported. An explicit `--config` overrides environment credentials. An invalid profile stops startup.
 
