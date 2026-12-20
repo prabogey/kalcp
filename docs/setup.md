@@ -1,6 +1,6 @@
 # Client compatibility
 
-For a new connection, [ask your agent to install Kalcp](installation.md). The agent handles the commands and local paths. Existing manual connections can continue using the same executable, flags and credential bindings.
+For a new connection, [ask your agent to install Kalcp](installation.md). The agent handles the commands and local paths. For optional signed access the assistant launches Kalcp’s [local setup tab](authentication.md) on that computer, outside MCP. Existing manual connections can continue using the same executable, flags and credential bindings.
 
 ## Codex
 

@@ -149,7 +149,7 @@ func fixtureRun(t *testing.T, dir, client, action, id string, replace bool, f *f
 	if action == "finish" {
 		o.attempt = f.attempt
 	}
-	err = run(o, &r, paths, id, build, check, f.invoke)
+	err = run(o, &r, paths, id, build, check, f.invoke, nil)
 	if r.Secret != nil {
 		resume, e := parse(r.Secret.Resume)
 		if e != nil || resume.action != "finish" || resume.client != client || resume.replace != replace {

@@ -262,12 +262,19 @@ func signedProfile(path, id, attempt string) (kalshi.Profile, error) {
 	if !kalshi.ValidKeyID(id) {
 		return kalshi.Profile{}, errSecret
 	}
-	pub, err := publicKey(path)
-	if err != nil {
+	if err := checkAttempt(path, attempt); err != nil {
 		return kalshi.Profile{}, err
 	}
-	if attempt != fingerprint(pub) {
-		return kalshi.Profile{}, errExpired
-	}
 	return kalshi.Profile{KeyID: id, KeyPath: path}, nil
+}
+
+func checkAttempt(path, attempt string) error {
+	pub, err := publicKey(path)
+	if err != nil {
+		return err
+	}
+	if attempt != fingerprint(pub) {
+		return errExpired
+	}
+	return nil
 }

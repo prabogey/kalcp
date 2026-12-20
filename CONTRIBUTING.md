@@ -7,7 +7,7 @@ Use a local branch and keep changes focused. Start with the [offline example](RE
 | Location | Responsibility |
 | --- | --- |
 | [main.go](main.go) | Parse flags, initialize the client and run the stdio server. |
-| [cmd/setup](cmd/setup) | Build and verify a per-user installation and register the local MCP client. |
+| [cmd/setup](cmd/setup) | Build, verify and register a per-user installation. The optional desktop tab lives in `cmd/setup/desktop`. |
 | [internal/kalshi](internal/kalshi) | Authenticate, pace allowed GETs, verify response identity and read fee metadata. |
 | [internal/ticket](internal/ticket) | Resolve candidates, validate price bands, calculate premiums and fees and format drafts. |
 | [internal/mcpserver](internal/mcpserver) | Expose the read-only tool and validate its schema. |
@@ -79,6 +79,8 @@ The setup tests use disposable signing keys, fixture HTTP responses, simulated c
 KALCP_TEST_CODEX=1 go test -count=1 ./cmd/setup -run TestCodexRegistration
 KALCP_TEST_CLAUDE=1 go test -count=1 ./cmd/setup -run TestClaudeRegistration
 ```
+
+The setup suite binds ephemeral IPv4 loopback sockets. For an optional browser trial on a computer with Chrome, Node, `playwright-core` available to Node and Codex, run `KALCP_TEST_BROWSER=1 KALCP_TEST_CODEX=1 go test -count=1 ./cmd/setup -run TestDesktopBrowser`. The test uses an isolated headless browser in place of the system opener, an in-memory clipboard, disposable Codex settings and an installed test executable with a fixture HTTP transport. It never follows the Kalshi link. These tools are for development only. Check the default browser opener, OS file protections and client reload separately on each desktop. Keep real sign-in out of automated tests.
 
 After an intentional protocol or output change, regenerate the synthetic transcript with `python3 scripts/demo.py --jsonrpc > docs/transcript.txt` and review the changes. Retrieval timestamps vary.
 

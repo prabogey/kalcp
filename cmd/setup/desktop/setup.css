@@ -1,0 +1,104 @@
+:root {
+  --desk: #e8f1ef;
+  --paper: #fff;
+  --ink: #142f30;
+  --muted: #46605f;
+  --line: #d5e3df;
+  --edge: #78918d;
+  --tint: #f0f7f5;
+  --accent: #006953;
+  --pressed: #004b3c;
+  --error: #ac321d;
+  --focus: #166ac6;
+  --radius: 8px;
+  --pad: clamp(18px, 5vw, 36px);
+  font: 100%/1.45 system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--desk);
+  scrollbar-color: var(--edge) var(--desk);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none; }
+::selection { background: #b4efe0; color: var(--ink); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+body { margin: 0; display: grid; place-items: center; min-height: 100vh; padding: 24px 16px; }
+main {
+  width: min(100%, 40rem);
+  min-width: 0;
+  background: var(--paper);
+  border-radius: 16px;
+  box-shadow: 0 12px 44px #163a3220;
+}
+header { display: flex; align-items: start; gap: 16px; padding: 28px var(--pad) 22px; border-bottom: 1px solid var(--line); }
+svg { flex: none; width: 1.1rem; height: 1.1rem; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; fill: none; }
+.mark, #check { width: 42px; height: 42px; stroke: var(--paper); stroke-width: 3.5; }
+.mark rect, #check circle { fill: var(--accent); stroke: none; }
+h1, h2, p { margin: 0; }
+h1 { font-size: clamp(1.35rem, 4vw, 1.65rem); letter-spacing: -.03em; line-height: 1.2; text-wrap: balance; }
+h2 { font-size: 1.06rem; letter-spacing: -.015em; }
+p, #copyStatus, #progress { color: var(--muted); font-size: .9375rem; }
+p { margin-top: 4px; }
+strong { color: var(--ink); }
+ol { margin: 0; padding: 24px var(--pad); list-style: none; counter-reset: step; }
+li { position: relative; padding-left: 44px; counter-increment: step; }
+li:not(:last-child) { padding-bottom: 24px; }
+li:not(:last-child)::after { content: ""; position: absolute; left: 13px; top: 32px; bottom: 6px; width: 2px; background: var(--line); }
+li::before {
+  content: counter(step);
+  position: absolute; left: 0; top: -1px;
+  display: grid; place-items: center; width: 28px; height: 28px;
+  border-radius: 50%; background: var(--tint); color: var(--accent);
+  font-size: .9rem; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+pre {
+  font: .8125rem/1.55 ui-monospace, "SFMono-Regular", Consolas, monospace;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  padding: 12px 14px; margin: 12px 0 0;
+  border-radius: var(--radius); background: var(--tint);
+  user-select: all;
+}
+button, .button, input {
+  font: inherit; font-size: .9375rem;
+  background: var(--paper); color: var(--ink); border: 1px solid var(--edge);
+  border-radius: var(--radius); min-height: 42px; padding: 9px 15px;
+}
+button, .button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+  cursor: pointer; font-weight: 600; text-decoration: none; vertical-align: middle;
+}
+li button, .button, input { margin-top: 12px; }
+button:hover, .button:hover { background: var(--tint); border-color: var(--accent); }
+.primary { background: var(--accent); border-color: var(--accent); color: white; }
+.primary:hover { background: var(--pressed); border-color: var(--pressed); }
+button:disabled { opacity: .55; cursor: wait; }
+#copyStatus { display: inline-block; margin: 8px 0 0 8px; color: var(--accent); }
+input { display: block; width: 100%; caret-color: var(--accent); font-size: 1rem; }
+input::placeholder { color: #5c706e; }
+input[aria-invalid=true] { border-color: var(--error); }
+#error { color: var(--error); margin-top: 10px; }
+#error:empty, #copyStatus:empty, #progress:empty { margin: 0; }
+footer { padding: 18px var(--pad); border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; align-items: center; }
+#progress:not(:empty) { width: 100%; }
+#cancel { border-color: transparent; }
+#outcome { padding: var(--pad); }
+#outcome p, #outcome h1 { margin-top: 12px; }
+#done { margin-top: 24px; min-width: 96px; }
+@media (prefers-reduced-motion: no-preference) {
+  #check path { stroke-dasharray: 32; animation: draw .42s cubic-bezier(.16,1,.3,1); }
+  @keyframes draw { from { stroke-dashoffset: 32; } }
+}
+@media (min-width: 541px) and (max-height: 810px) {
+  body { padding-block: 12px; }
+  header, ol { padding-block: 16px; }
+  li:not(:last-child) { padding-bottom: 18px; }
+  footer { padding-block: 12px; }
+}
+@media (max-width: 540px) {
+  body { padding: 0; background: var(--paper); }
+  main { border-radius: 0; box-shadow: none; }
+  header { gap: 12px; }
+  .mark { width: 32px; height: 32px; }
+  li { padding-left: 36px; }
+  #copyStatus { display: block; margin-left: 0; }
+  footer button { flex-grow: 1; }
+}

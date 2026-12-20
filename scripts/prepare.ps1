@@ -4,6 +4,7 @@ Set-Location (Join-Path $PSScriptRoot '..')
 foreach ($name in 'KALCP_SETUP_KEY_ID','KALSHI_API_KEY_ID','KALSHI_PRIVATE_KEY_PATH','KALSHI_PRIVATE_KEY_PEM','GOOS','GOARCH','GOROOT','GOFLAGS') {
     [Environment]::SetEnvironmentVariable($name, $null, 'Process')
 }
+$env:CGO_ENABLED = '0'
 $env:GOWORK = 'off'
 $env:GOENV = 'off'
 $env:GOTOOLCHAIN = 'local'
@@ -32,7 +33,7 @@ try {
         Expand-Archive -LiteralPath $archive -DestinationPath $work
         $compiler = Join-Path $work 'go\bin\go.exe'
     }
-    & $compiler build -mod=readonly -trimpath -o $tools . ./cmd/setup
+    & $compiler build -buildvcs=false -mod=readonly -trimpath -o $tools . ./cmd/setup
     if ($LASTEXITCODE -ne 0) { throw 'Could not build Kalcp. Check dependency access and retry.' }
     $success = $true
     Write-Output (Join-Path $tools 'setup.exe')

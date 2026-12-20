@@ -4,7 +4,7 @@ set -eu
 umask 077
 unset KALCP_SETUP_KEY_ID KALSHI_API_KEY_ID KALSHI_PRIVATE_KEY_PATH KALSHI_PRIVATE_KEY_PEM
 unset GOOS GOARCH GOROOT GOFLAGS
-export GOWORK=off GOENV=off GOTOOLCHAIN=local
+export CGO_ENABLED=0 GOWORK=off GOENV=off GOTOOLCHAIN=local
 cd "$(dirname "$0")/.."
 work=$(mktemp -d "${TMPDIR:-/tmp}/kalcp-build.XXXXXXXX")
 work=$(cd "$work" && pwd -P)
@@ -31,7 +31,7 @@ if ! go version 2>/dev/null | grep -Eq '^go version go(1\.(2[5-9]|[3-9][0-9]|[1-
     compiler="$work/go/bin/go"
 fi
 mkdir "$work/tools"
-"$compiler" build -mod=readonly -trimpath -o "$work/tools/" . ./cmd/setup
+"$compiler" build -buildvcs=false -mod=readonly -trimpath -o "$work/tools/" . ./cmd/setup
 rm -rf "$work/go" "$work/go.tar.gz"
 trap - EXIT
 printf '%s\n' "$work/tools/setup"

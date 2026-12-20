@@ -1,6 +1,5 @@
-// Command setup is a noninteractive helper for the agent running on the
-// user's MCP host. Its output is safe for chat, except that the optional JSON
-// registration fragment contains local paths and should stay on the host.
+// Command setup installs Kalcp and optionally opens local registration.
+// The optional JSON registration fragment contains paths and must stay local.
 package main
 
 import (
@@ -47,7 +46,7 @@ func parse(args []string) (options, error) {
 	flags.BoolVar(&o.bundle, "bundle", false, "use the server built alongside this helper by the preparation script")
 	flags.StringVar(&o.attempt, "attempt", "", "public key fingerprint from the current setup request")
 	flags.BoolVar(&o.secretPipe, "secret-stdin", false, "accept a private pipe from the agent secret store on finish")
-	actions := []string{"status", "install", "reuse", "public", "prepare-key", "finish", "cancel"}
+	actions := []string{"status", "install", "connect", "reuse", "public", "prepare-key", "finish", "cancel"}
 	for _, action := range actions {
 		flags.Bool(action, false, action)
 	}
@@ -71,13 +70,16 @@ func parse(args []string) (options, error) {
 	if o.startOver && o.action != "cancel" {
 		return o, errOptions
 	}
-	if o.replace && o.action != "public" && o.action != "prepare-key" && o.action != "finish" {
+	if o.replace && o.action != "connect" && o.action != "public" && o.action != "prepare-key" && o.action != "finish" {
 		return o, errOptions
 	}
 	return o, nil
 }
 
 type result struct {
+	Pending      bool               `json:"pending,omitempty"`
+	Busy         bool               `json:"busy,omitempty"`
+	Cancelled    bool               `json:"cancelled,omitempty"`
 	Host         string             `json:"host"`
 	Client       string             `json:"client,omitempty"`
 	Mode         string             `json:"mode,omitempty"`
@@ -142,7 +144,7 @@ func main() {
 			err = errPrivate
 		} else {
 			paths := hostPaths(runtime.GOOS, base, os.Getenv("LOCALAPPDATA"))
-			err = run(o, &r, paths, id, build, verify, runCLI)
+			err = run(o, &r, paths, id, build, verify, runCLI, showDesktop)
 		}
 	}
 	if err != nil {
@@ -186,7 +188,7 @@ func currentProfile(account, target string) (kalshi.Profile, string, error) {
 	return ref, "signed", nil
 }
 
-func run(o options, r *result, paths setupPaths, id string, buildServer func(string, bool) error, check func(string, string, bool) error, cli clientCLI) error {
+func run(o options, r *result, paths setupPaths, id string, buildServer func(string, bool) error, check func(string, string, bool) error, cli clientCLI, show func(connection) error) error {
 	dir := paths.install
 	if o.action != "status" {
 		if err := os.MkdirAll(dir, 0700); err != nil {
@@ -201,11 +203,26 @@ func run(o options, r *result, paths setupPaths, id string, buildServer func(str
 	if err != nil || !info.IsDir() || !outsideCheckout(dir) {
 		return errPrivate
 	}
-	if o.action != "status" {
+	lockPath := filepath.Join(dir, "setup.lock")
+	if o.action == "status" {
+		// Never report an in-flight change as a completed connection. Inspect
+		// existing files only, without creating a lock on older installations.
+		if info, e := os.Lstat(lockPath); e == nil && info.Mode().IsRegular() {
+			lock, e := os.Open(lockPath)
+			if e != nil {
+				return errPrivate
+			}
+			defer lock.Close()
+			if lockSetup(lock) != nil {
+				r.Busy = true
+				r.Next = "Setup is still open. Finish on this computer and check again."
+				return nil
+			}
+		}
+	} else {
 		if err := secureDirectory(dir); err != nil {
 			return err
 		}
-		lockPath := filepath.Join(dir, "setup.lock")
 		if info, err := os.Lstat(lockPath); err == nil && (!info.Mode().IsRegular() || !privateFile(lockPath, info)) || err != nil && !errors.Is(err, os.ErrNotExist) {
 			return errPrivate
 		}
@@ -218,6 +235,19 @@ func run(o options, r *result, paths setupPaths, id string, buildServer func(str
 			return errors.New("Another setup is running on this host. Wait for it to finish and retry")
 		}
 	}
+	// Hold one lock across the window, including retries. The same actions
+	// also serve the noninteractive installer.
+	act := func(o options, out *result, id string) error {
+		return execute(o, out, paths, id, buildServer, check, cli)
+	}
+	if o.action == "connect" {
+		return connect(o, r, act, show)
+	}
+	return act(o, r, id)
+}
+
+func execute(o options, r *result, paths setupPaths, id string, buildServer func(string, bool) error, check func(string, string, bool) error, cli clientCLI) error {
+	dir := paths.install
 	target, account := filepath.Join(dir, executable()), filepath.Join(dir, "account.json")
 	current, mode, err := currentProfile(account, target)
 	if err != nil {
@@ -225,6 +255,10 @@ func run(o options, r *result, paths setupPaths, id string, buildServer func(str
 	}
 	r.Mode = mode
 	if o.action == "status" {
+		if paths.keys != "" {
+			_, pendingErr := pendingKey(paths.keys, false, current)
+			r.Pending = pendingErr == nil
+		}
 		return nil
 	}
 	reuse := o.action == "reuse" || o.action == "install" && mode != "none" || o.action == "public" && mode == "public"
@@ -241,9 +275,20 @@ func run(o options, r *result, paths setupPaths, id string, buildServer func(str
 		}
 	}
 	if o.action == "cancel" {
+		// A desktop cancellation belongs to the public key shown in that tab.
+		if o.attempt != "" {
+			path, err := pendingKey(paths.keys, false, current)
+			if err != nil {
+				return err
+			}
+			if err := checkAttempt(path, o.attempt); err != nil {
+				return err
+			}
+		}
 		if err := cancelPending(paths.keys, current, o.startOver); err != nil {
 			return err
 		}
+		r.Cancelled = true
 		r.Next = "I cancelled the pending connection. Your saved access and key files are unchanged."
 		return nil
 	}
@@ -300,6 +345,20 @@ func run(o options, r *result, paths setupPaths, id string, buildServer func(str
 	}
 	candidate := installation{binary: binary, target: target, account: account,
 		reuse: reuse, replace: mode != "none" && !reuse, profile: ref}
+	if o.action == "finish" {
+		// Reopen the installed paths as a fresh MCP process before we discard
+		// the backups. A failed restart must roll back just like a failed add.
+		register := apply
+		apply = func() error {
+			if err := check(target, account, false); err != nil {
+				return err
+			}
+			if register != nil {
+				return register()
+			}
+			return nil
+		}
+	}
 	err = candidate.commit(check, apply)
 	if !errors.Is(err, errRollback) {
 		os.RemoveAll(stage)
@@ -388,11 +447,13 @@ func verify(binary, profile string, public bool) error {
 	if err != nil {
 		switch {
 		case bytes.Contains(diagnostic.Bytes(), []byte("could not verify read-only access")):
-			return errors.New("Kalshi did not confirm read-only access. Register the public key with only Read selected and retry")
+			return errScope
 		case bytes.Contains(diagnostic.Bytes(), []byte("Kalshi authentication failed")):
-			return errors.New("Kalshi rejected the key. Check the production account, private ID field and host clock, then retry")
+			return errRejected
+		case bytes.Contains(diagnostic.Bytes(), []byte("invalid Kalshi read budget")):
+			return errBudget
 		default:
-			return errors.New("I couldn't start Kalcp. Check connectivity and the current setup, then retry")
+			return errOffline
 		}
 	}
 	defer session.Close()
@@ -404,7 +465,7 @@ func verify(binary, profile string, public bool) error {
 		return errors.New("server did not confirm the requested access mode")
 	}
 	list, err := session.ListTools(ctx, nil)
-	if err != nil || len(list.Tools) != 1 || list.Tools[0].Name != "draft_buy_limit" ||
+	if err != nil || list.NextCursor != "" || len(list.Tools) != 1 || list.Tools[0].Name != "draft_buy_limit" ||
 		list.Tools[0].Annotations == nil || !list.Tools[0].Annotations.ReadOnlyHint {
 		return errors.New("MCP verification failed. Expected only the read-only draft_buy_limit tool")
 	}

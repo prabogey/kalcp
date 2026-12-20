@@ -6,18 +6,21 @@ Public access is enough to check markets and draft tickets. Signing can use your
 
 ## Create a dedicated key
 
-1. Tell the agent “Connect Kalcp to my Kalshi account.” It checks for a private input on the host first. If it cannot present one, keep the current setup.
-2. The installer creates an Ed25519 key pair on that computer. Copy the **public** key the agent shows you, including both PUBLIC KEY lines.
-3. In [Kalshi profile settings](https://kalshi.com/account/profile), open **API Keys** and register your own public key for production. Choose **Read** alone. Stop if that option is unavailable. Kalshi documents [registering a public key](https://docs.kalshi.com/getting_started/api_keys) and [API key scopes](https://docs.kalshi.com/api-reference/api-keys/create-api-key). The registration API itself requires authentication. Kalcp makes no account changes.
-4. Return to the chat and put the resulting **API Key ID** in the host’s private secret control. Never send it as a message. The agent will verify the connection and tell you the result.
+1. On the computer running Kalcp, ask “Connect my Kalshi account.” Kalcp opens a temporary local setup tab in your default browser. Existing signed access is checked and reused.
+2. Choose **Copy public key**. The setup helper creates or resumes a local Ed25519 pair. Only the public part appears in the tab.
+3. Choose **Open Kalshi API Keys**. Sign in directly on [Kalshi](https://kalshi.com/account/profile). Under **API Keys**, register your own public key in production. Paste the whole block including both PUBLIC KEY lines. Choose **Read** alone. Stop if that option is unavailable. Kalshi documents [public key registration](https://docs.kalshi.com/getting_started/api_keys) and [key scopes](https://docs.kalshi.com/api-reference/api-keys/create-api-key). Omitting scopes can grant write access.
+4. Return to Kalcp's local tab. Paste the **API Key ID** shown by Kalshi into the masked field. Choose **Verify and connect**. No private key upload, password or login code belongs here. Never send credentials to the assistant. Decline any browser offer to save this field.
+5. Select **Done**. If the browser keeps the tab open, close it. Your assistant can verify the installed connection. Restart the client if your chat still shows public mode.
 
-The installer checks that exactly one matching key exists with only the `read` scope. It also checks the account's read budget. Even a read-only key may allow more access than Kalcp uses. Revoke any exposed or unused key through Kalshi.
+Kalcp signs requests locally. Kalshi checks that the signature matches the registered key. The server checks that [key metadata](https://docs.kalshi.com/api-reference/api-keys/get-api-keys) contains exactly one matching ID with exactly `read` and validates a positive [read allowance](https://docs.kalshi.com/api-reference/account/get-account-api-limits). Even a read-only key may allow more access than Kalcp uses. Revoke exposed, unused or overly permissive keys in Kalshi's API Keys settings.
 
-### Private client settings
+### Local setup and storage
 
-For agent setup, the agent host must accept a protected value, conceal it from the conversation, model and logs, and inject it directly into the compiled helper's finish process as `KALCP_SETUP_KEY_ID`. Alternatively a secret provider can stream the ID through a private process pipe with `--secret-stdin`. The helper requires one source, removes the environment binding before launching any child process and rejects ordinary files or terminal input on the pipe route. Never pass the value through a command string or use shell tracing. A chat question with hidden-looking text is insufficient. [MCP form elicitation](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation) cannot collect sensitive credentials.
+Use a trusted single-user computer and browser. Kalcp opens a one-time page on an ephemeral IPv4 loopback port. The initial navigation must come directly from the desktop. Setup checks the host, origin, session token and a fresh token for each action. It closes the listener as soon as the tab connects. One local WebSocket remains until success, cancellation, tab close or timeout. The page ships inside the helper, disables caching and loads no remote assets. Only the Kalshi link opens another site.
 
-The host owns this interaction. Kalcp cannot force a client to provide a private field. Use a trusted, single-user host. An agent or another process with the same file access could read local secrets. Do not share or sync the installation folder.
+The API Key ID travels over this socket to setup, then through a protected staging profile to the candidate server. It never goes in the URL, browser storage, command arguments, agent result, client registration or MCP. A successful check activates the profile. Setup verifies another server process from the installed paths and confirms the client entry before discarding backups. If either check fails, setup tries to restore the previous files. An interrupted setup can leave private staging files. Keep recovery copies if restoration fails.
+
+Local peers can imitate browser headers. This design assumes a trusted local session. Other processes with the same file access, browser extensions, clipboard managers, password managers and device diagnostics may have access to sensitive data. Disable untrusted extensions, recording and clipboard sync. Never share the setup tab, forward the port or sync the installation folder.
 
 | Platform | Per-user installation directory |
 | --- | --- |
@@ -49,7 +52,7 @@ A draft uses at most three application requests. At startup Kalcp reads the ID a
 
 ## Troubleshooting
 
-- **Missing or unusable key.** Retry the private field on the original computer with the ID for the registered public key. A failed signed check never falls back to public automatically.
+- **Missing or unusable key.** Retry the masked field in Kalcp setup on the original computer with the ID for the registered public key. A failed signed check never falls back to public automatically.
 - **401 or 403.** Check that the key pair matches and the system clock is synchronized. Kalshi specifies a 30-second timestamp tolerance. A key with extra scopes, missing metadata or an unverified read budget stops startup.
 - **429.** Wait before trying again. Keep one server running so requests share pacing. A 429 blocks the draft, with no automatic retry. Further 429s after each cooldown increase the delay from one to two, four, eight, sixteen and then thirty seconds. The delay resets after more than a minute past the previous cooldown.
 

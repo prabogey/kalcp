@@ -36,12 +36,12 @@ func serverWithSetup(mode Mode) *mcp.Server {
 	}
 	s := mcp.NewServer(impl, &mcp.ServerOptions{
 		Instructions: status + " Manage setup through chat using https://github.com/prabogey/kalcp/blob/main/AGENTS.md. " +
-			"Offer optional signed reads using a host-generated public key and a private secret field for KALCP_SETUP_KEY_ID. " +
+			"For optional signed reads, use --bundle --connect on the computer to open Kalcp's local setup tab and register its public key. " +
 			"Never upload credentials or ask for them in messages, attachments, MCP forms or tool calls.",
 	})
 	s.AddPrompt(&mcp.Prompt{
 		Name:        "setup",
-		Description: "Choose public or read-only Kalshi access. Takes no credentials or arguments.",
+		Description: "Choose public access or connect Kalshi in a local setup tab. Takes no credentials or arguments.",
 	}, func(_ context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
 		if len(req.Params.Arguments) != 0 {
 			return nil, &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: "setup takes no arguments"}
