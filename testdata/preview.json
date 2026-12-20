@@ -1,0 +1,14 @@
+{
+  "source": "https://kalshi.com/markets/kxpresperson/pres-person/kxpresperson-28",
+  "retrieved_at": "2026-12-20T00:56:02Z",
+  "context": "Signed-out buy limit form. Event and outcome matched the API and page image identifier. Sign up to trade. No submission.",
+  "ticker": "KXPRESPERSON-28-JOSS",
+  "outcome": "Jon Ossoff",
+  "side": "yes",
+  "shares": 12,
+  "limit_cents": "16",
+  "cost": "$2.04",
+  "tooltip": "Includes a fee of $0.12",
+  "invalid_limit_cents": "16.5",
+  "validation": "Whole cents only in this range"
+}

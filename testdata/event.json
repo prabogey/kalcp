@@ -1,0 +1,9 @@
+{
+  "source": "https://external-api.kalshi.com/trade-api/v2/events/KXPRESPERSON-28?exclude_markets=true",
+  "retrieved_at": "2026-12-20T00:54:44Z",
+  "event": {
+    "event_ticker": "KXPRESPERSON-28",
+    "series_ticker": "KXPRESPERSON",
+    "title": "2028 U.S. Presidential Election winner?"
+  }
+}

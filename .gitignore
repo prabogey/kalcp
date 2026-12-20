@@ -1,0 +1,7 @@
+/kalshi-ticket
+/kalshi-ticket.exe
+.env
+.env.*
+*.pem
+*.key
+*.p8
