@@ -7,7 +7,6 @@ import (
 	"log"
 	"strings"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/prabogey/kalcp/internal/mcpserver"
 	"github.com/prabogey/kalcp/internal/sample"
 	"github.com/prabogey/kalcp/internal/ticket"
@@ -24,7 +23,7 @@ func main() {
 		}
 		return "OFFLINE EXAMPLE\n" + strings.Join(lines, "\n")
 	})
-	if err := s.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
+	if err := s.Run(context.Background(), mcpserver.Stdio()); err != nil {
 		log.Fatal(err)
 	}
 }

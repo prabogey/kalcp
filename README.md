@@ -65,7 +65,7 @@ Restart your client and confirm it lists `draft_buy_limit`. Try this prompt.
 
 To test ambiguity, compare `DEMO-RACE-RED` and `DEMO-RACE-BLUE`. The tool should ask you to choose before calculating a premium.
 
-See the [agent setup guide](docs/setup.md) for Claude Code, Claude Desktop, Codex, ChatGPT via Secure MCP Tunnel, and other stdio clients. Only local stdio has been tested. This repository includes no hosted endpoint.
+See the [agent setup guide](docs/setup.md) for Claude Code, Claude Desktop, Codex and other local stdio clients. Only local stdio has been tested. This repository includes no hosted endpoint.
 
 ## Using the live server
 
@@ -79,7 +79,7 @@ Point your local client at the absolute path to `kalcp` instead of `kalcp-exampl
 
 If your agent can install tools, give it this request.
 
-> Help me install [Kalcp](https://github.com/prabogey/kalcp) using its setup guide. Connect in public mode and confirm you can see `draft_buy_limit`. Ask whether I want signed read-only access. Only use private credential controls that keep values out of chat and model context, or guide me through local setup. Never ask me to paste or attach keys here.
+> Help me install [Kalcp](https://github.com/prabogey/kalcp) using its setup guide. Connect in public mode and confirm you can see `draft_buy_limit`. Ask whether I want signed read-only access. Let me enter the key ID and local file path privately on this computer. Never ask me to paste or attach keys here.
 
 ### Draft a ticket
 

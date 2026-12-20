@@ -47,7 +47,7 @@ func TestSetupPrompt(t *testing.T) {
 				t.Fatal("missing setup instructions", err)
 			}
 			guide := prompt.Messages[0].Content.(*mcp.TextContent).Text
-			for _, want := range []string{status, "KALSHI_API_KEY_ID", "KALSHI_PRIVATE_KEY_PATH", "KALSHI_PRIVATE_KEY_PEM"} {
+			for _, want := range []string{status, "KALSHI_API_KEY_ID", "KALSHI_PRIVATE_KEY_PATH", "Never upload"} {
 				if !strings.Contains(instructions, want) || !strings.Contains(guide, want) {
 					t.Errorf("missing setup information: %s", want)
 				}

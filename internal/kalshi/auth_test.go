@@ -170,26 +170,20 @@ func TestCredentialSources(t *testing.T) {
 	if c, err := loadCredentials(); c != nil || err != nil {
 		t.Fatal("expected public mode")
 	}
-	secret := string(testKeyPEM(t, "ed25519"))
-	t.Setenv("KALSHI_PRIVATE_KEY_PEM", secret)
-	if _, err := loadCredentials(); !errors.Is(err, errConfig) {
-		t.Fatal("accepted a secret without an ID")
-	}
-	t.Setenv("KALSHI_API_KEY_ID", "local-test-id")
-	c, err := loadCredentials()
-	if err != nil || c == nil || c.id != "local-test-id" {
-		t.Fatal("multiline secret failed")
-	}
-	for _, invalid := range []string{"", "test-secret", secret + secret, secret + strings.Repeat(" ", maxKeySize)} {
-		t.Setenv("KALSHI_PRIVATE_KEY_PEM", invalid)
-		if _, err := loadCredentials(); !errors.Is(err, errKey) {
-			t.Fatal("malformed secret accepted or echoed")
-		}
+	t.Setenv("KALSHI_PRIVATE_KEY_PEM", "synthetic-secret")
+	if _, err := loadCredentials(); err == nil || strings.Contains(err.Error(), "synthetic-secret") {
+		t.Fatal("inline credentials accepted or echoed")
 	}
 	testCredentials(t, "ed25519")
-	t.Setenv("KALSHI_PRIVATE_KEY_PEM", secret)
-	if _, err := loadCredentials(); !errors.Is(err, errConfig) {
-		t.Fatal("accepted two key sources")
+	path := os.Getenv("KALSHI_PRIVATE_KEY_PATH")
+	key := string(testKeyPEM(t, "ed25519"))
+	for _, invalid := range []string{"prefix\n" + key, key + key, key + strings.Repeat(" ", maxKeySize)} {
+		if err := os.WriteFile(path, []byte(invalid), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := loadCredentials(); !errors.Is(err, errKey) {
+			t.Fatal("malformed key file accepted")
+		}
 	}
 }
 

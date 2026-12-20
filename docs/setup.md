@@ -49,7 +49,7 @@ In [Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-s
 }
 ```
 
-For other clients, choose **stdio**, the same command and no arguments. Client configuration formats vary. A client that only accepts URLs needs a supported bridge or a separately hosted MCP service.
+For other clients, choose **stdio**, the same command and no arguments. Client configuration formats vary.
 
 ### Codex
 
@@ -64,21 +64,7 @@ For local signed reads, use the [private launcher](authentication.md#private-loc
 
 ### ChatGPT
 
-ChatGPT needs a connection to the process. If your workspace supports custom MCP servers and [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels), you can keep the binary on your machine.
-
-1. In OpenAI Platform tunnel settings, create a tunnel associated with the target ChatGPT workspace. Install the official `tunnel-client` and configure its separate runtime credential securely as described in the tunnel guide. Keep the Kalshi credentials on the machine running the drafter.
-2. Replace the tunnel ID and command path below. Keep the tunnel client running.
-
-   ```sh
-   tunnel-client init --sample sample_mcp_stdio_local --profile kalcp \
-     --tunnel-id YOUR_TUNNEL_ID --mcp-command "/absolute/path/to/kalcp"
-   tunnel-client doctor --profile kalcp --explain
-   tunnel-client run --profile kalcp
-   ```
-
-3. In [ChatGPT Plugins](https://developers.openai.com/plugins/deploy/connect-chatgpt), choose **Add custom MCP server → Tunnel**. Select the tunnel, review access and create the plugin. This stdio server has no OAuth flow of its own. Start a new chat with the plugin enabled.
-
-Use the offline example for shared tunnels. Everyone who can reach a signed server uses the same key and quota. If the workspace accepts only an HTTPS URL, this repository does not supply that endpoint. A GitHub URL or local file path won't connect.
+This project runs locally over stdio. A client that requires a URL cannot connect directly to the repository or an executable path. See [OpenAI's connection guide](https://developers.openai.com/apps-sdk/deploy/connect-chatgpt/) for separate client requirements. Keep authenticated instances private.
 
 ## Check the connection
 

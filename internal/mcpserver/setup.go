@@ -17,6 +17,8 @@ const (
 	Signed
 )
 
+const SignedStatus = "Read-only production access verified at startup."
+
 //go:embed agent-setup.md
 var setupGuide string
 
@@ -29,13 +31,13 @@ func serverWithSetup(mode Mode) *mcp.Server {
 	}
 	status := "Public mode."
 	if mode == Signed {
-		status = "Read-only production access verified at startup."
+		status = SignedStatus
 	}
 	s := mcp.NewServer(impl, &mcp.ServerOptions{
-		Instructions: status + " Drafts need no credentials. During setup, offer public or signed reads. " +
-			"If the user opts in, direct them to https://kalshi.com/account/profile for a dedicated read-only API key. " +
-			"Use the host's private credential controls to bind KALSHI_API_KEY_ID and either KALSHI_PRIVATE_KEY_PATH (protected file) or KALSHI_PRIVATE_KEY_PEM (multiline secret) to this process. " +
-			"If unavailable, guide local file setup. Never ask for credentials in chat, attachments, MCP forms or tool calls. Restart after changes.",
+		Instructions: status + " During local setup, offer public or signed reads. " +
+			"Use a dedicated read-only key from https://kalshi.com/account/profile. " +
+			"Bind KALSHI_API_KEY_ID and KALSHI_PRIVATE_KEY_PATH privately on this computer. " +
+			"Never upload credentials or ask for them in chat, attachments, MCP forms or tool calls. Restart after changes.",
 	})
 	s.AddPrompt(&mcp.Prompt{
 		Name:        "setup",
