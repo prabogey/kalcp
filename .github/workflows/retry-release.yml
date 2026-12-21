@@ -1,0 +1,36 @@
+name: Recover unavailable Apple silicon runner
+
+on:
+  workflow_run:
+    workflows: [Apple silicon release]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.path == '.github/workflows/release.yml' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+    steps:
+      # Only read trusted code from the default branch. Do not consume any
+      # checkout, artifacts or caches supplied by the failed run.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/retry_release.py
+          sparse-checkout-cone-mode: false
+      - name: Retry only an unassigned Mac job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: python3 -I scripts/retry_release.py

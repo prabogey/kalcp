@@ -21,6 +21,20 @@ inspect the draft and remove only that unpublished draft before retrying the
 job. Publish corrections from a new commit or version. There is no mutable
 channel file to update after publishing.
 
+## Runner availability
+
+The release checks run on native Apple silicon using `macos-26`. If GitHub
+reports that it could not assign a hosted Mac before any step ran, the
+[recovery workflow](../.github/workflows/retry-release.yml) retries that
+push once on `macos-15`. It checks that the branch or version tag still
+points to the original commit. Both attempts require all checks, including
+launching the extracted binaries and verifying the MCP handshake.
+
+If both queues are unavailable, wait for capacity and use **Re-run failed
+jobs** on the affected Actions run after checking the ref is still current.
+PRs, manual cancellations, failures after startup and publication failures
+receive no automatic retry. Review the failed step before retrying manually.
+
 ## Versioning and notes
 
 Main builds queue through publication so two simultaneous merges do not
