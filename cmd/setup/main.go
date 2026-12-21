@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/prabogey/kalcp/internal/buildinfo"
 	"github.com/prabogey/kalcp/internal/kalshi"
 	"github.com/prabogey/kalcp/internal/mcpserver"
@@ -376,7 +377,7 @@ func execute(o options, r *result, paths setupPaths, id string, buildServer func
 	binary := filepath.Join(stage, executable())
 	plan, err := stageServer(o, target, binary, ref.Public, buildServer, check)
 	if err != nil {
-		os.RemoveAll(stage)
+		_ = os.RemoveAll(stage)
 		return err
 	}
 	r.Requested = plan.id
@@ -410,7 +411,7 @@ func execute(o options, r *result, paths setupPaths, id string, buildServer func
 	}
 	err = candidate.commit(checkCandidate, apply)
 	if !errors.Is(err, errRollback) {
-		os.RemoveAll(stage)
+		_ = os.RemoveAll(stage)
 	}
 	if err != nil {
 		var pathErr *os.PathError

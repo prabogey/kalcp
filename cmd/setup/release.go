@@ -143,7 +143,7 @@ func saveRelease(root, server, helper, id string) error {
 	if err != nil {
 		return errStorage
 	}
-	defer os.RemoveAll(stage)
+	defer func() { _ = os.RemoveAll(stage) }()
 	data, err := json.Marshal(want)
 	if err != nil || writePrivate(filepath.Join(stage, "build.json"), data) != nil ||
 		copyProgram(server, filepath.Join(stage, "kalcp")) != nil ||

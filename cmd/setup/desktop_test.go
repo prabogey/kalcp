@@ -23,6 +23,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/prabogey/kalcp/internal/mcpserver"
 )
 
@@ -170,7 +171,9 @@ func checkTraffic(t *testing.T, server command) {
 		t.Fatal("fixture restart failed")
 	}
 	list, err := session.ListTools(t.Context(), nil)
-	session.Close()
+	if err := session.Close(); err != nil {
+		t.Fatal("fixture shutdown failed")
+	}
 	if err != nil || len(list.Tools) != 1 || list.Tools[0].Name != "draft_buy_limit" || !strings.Contains(traffic.String(), mcpserver.SignedStatus) {
 		t.Fatal("missing signed handshake")
 	}
@@ -235,11 +238,13 @@ func dial(t *testing.T, host, origin, token string, want bool) *websocket.Conn {
 		t.Fatal("unexpected socket access", err)
 	}
 	if res != nil {
-		res.Body.Close()
+		_ = res.Body.Close()
 	}
 	if ws != nil {
-		t.Cleanup(func() { ws.Close() })
-		ws.SetReadDeadline(time.Now().Add(4 * time.Second))
+		t.Cleanup(func() { _ = ws.Close() })
+		if err := ws.SetReadDeadline(time.Now().Add(4 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return ws
 }
@@ -257,7 +262,7 @@ func receive(t *testing.T, ws *websocket.Conn) view {
 func closed(t *testing.T, host string) {
 	t.Helper()
 	if conn, err := net.DialTimeout("tcp", host, time.Second); err == nil {
-		conn.Close()
+		_ = conn.Close()
 		t.Fatal("listener left behind")
 	}
 }
@@ -304,7 +309,9 @@ func TestSingleBrowserSession(t *testing.T) {
 			wantErr, wantCalls := errClosed, 0
 			switch action {
 			case "close":
-				ws.Close()
+				if err := ws.Close(); err != nil {
+					t.Fatal(err)
+				}
 			case "timeout":
 			case "bad token":
 				first.Token = "bad"

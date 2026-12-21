@@ -85,6 +85,31 @@ The setup suite binds ephemeral IPv4 loopback sockets. For an optional browser t
 
 After an intentional protocol or output change, regenerate the synthetic transcript with `python3 scripts/demo.py --jsonrpc > docs/transcript.txt` and review the changes. Retrieval timestamps vary.
 
+### Run CI locally
+
+The [CI workflow](.github/workflows/ci.yml) runs four jobs for pull requests
+to `main` and pushes to `main`. To run them together, use Bash, Go 1.26.12,
+golangci-lint 2.16.0 and Gitleaks 8.30.1 on your PATH.
+
+```sh
+bash scripts/ci.sh
+```
+
+Pass a job name to run one check, for example `bash scripts/ci.sh lint`.
+
+| Job | What it checks |
+| --- | --- |
+| `lint` | [Go lint rules](.golangci.yml), package boundaries and import groups. Run `golangci-lint fmt ./...` to fix imports. |
+| `secrets` | Gitleaks scans the available history of HEAD and staged changes with redaction. CI fetches full history. |
+| `vuln` | Go downloads the pinned govulncheck tool and checks for calls to known vulnerable functions using the public Go vulnerability database. |
+| `coverage` | Runs the Go suite, including the MCP contract test, and writes `coverage.out`. CI reports per-package and overall statement coverage without a threshold. |
+
+`TestToolContract` checks the tool name, read-only annotation and input schema
+returned by `tools/list` in offline, public and signed modes using fictional
+data. For an intentional schema change, review the client impact and update
+the [expected schema](internal/mcpserver/testdata/draft_buy_limit.schema.json).
+Changes to argument descriptions alone require no fixture update.
+
 ## Licenses and review
 
 Contributions are under the [MIT License](LICENSE). Confirm that you can contribute the code. For dependency changes, run `python3 scripts/notices.py` and review [the generated notices](THIRD_PARTY_NOTICES.md). The script reads top-level LICENSE and NOTICE files for modules linked by the server and installer builds. Check nested packages, platform-specific files and additional attribution requirements separately. Include applicable notices with distributed binaries.

@@ -356,7 +356,9 @@ func TestPrivateSecretPipe(t *testing.T) {
 		if _, err := w.WriteString(data); err != nil {
 			t.Fatal(err)
 		}
-		w.Close()
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
 		return takeSecret(r)
 	}
 	if id, err := fromPipe("test-key"); err != nil || id != "test-key" {

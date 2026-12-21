@@ -71,7 +71,11 @@ func window(c connection, launch func(context.Context, string) error, startup, l
 		ErrorLog:          log.New(io.Discard, "", 0),
 	}
 	defer server.Close()
-	go server.Serve(listener)
+	go func() {
+		if err := server.Serve(listener); err != nil && err != http.ErrServerClosed {
+			stop()
+		}
+	}()
 	launched := make(chan error, 1)
 	go func() { launched <- launch(ctx, "http://"+host+"/") }()
 	for {
@@ -84,7 +88,9 @@ func window(c connection, launch func(context.Context, string) error, startup, l
 			return errDesktop
 		case socket := <-sockets:
 			defer socket.Close()
-			server.Close()
+			if err := server.Close(); err != nil {
+				return errDesktop
+			}
 			stop()
 			return interact(socket, c, time.Now().Add(lifetime))
 		}
@@ -132,7 +138,7 @@ func bootstrap(ctx context.Context, host string, sockets chan<- *websocket.Conn)
 			select {
 			case sockets <- socket:
 			case <-ctx.Done():
-				socket.Close()
+				_ = socket.Close()
 			}
 		default:
 			w.WriteHeader(http.StatusNotFound)
@@ -155,9 +161,13 @@ type submission struct {
 
 func interact(socket *websocket.Conn, c connection, deadline time.Time) error {
 	socket.SetReadLimit(1024)
-	socket.SetReadDeadline(deadline)
+	if err := socket.SetReadDeadline(deadline); err != nil {
+		return errClosed
+	}
 	send := func(v view) error {
-		socket.SetWriteDeadline(time.Now().Add(5 * time.Second))
+		if err := socket.SetWriteDeadline(time.Now().Add(5 * time.Second)); err != nil {
+			return err
+		}
 		return socket.WriteJSON(v)
 	}
 	next := view{Public: c.public}

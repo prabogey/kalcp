@@ -143,7 +143,7 @@ func rememberDesktopKey(dir, path string) error {
 		return errPrivate
 	}
 	if err := os.Rename(tmp, file); err != nil {
-		os.Remove(tmp)
+		_ = os.Remove(tmp)
 		return errStorage
 	}
 	return nil
@@ -244,7 +244,7 @@ func pendingKey(dir string, create bool, current kalshi.Profile) (string, error)
 		return "", errPrivate
 	}
 	if err := writePrivate(marker, []byte(markerPrefix+id)); err != nil {
-		os.Remove(path)
+		_ = os.Remove(path)
 		return "", errPrivate
 	}
 	return path, nil
@@ -261,8 +261,8 @@ func writePrivate(path string, data []byte) error {
 	}
 	info, err := f.Stat()
 	if err != nil || !privateFile(path, info) {
-		f.Close()
-		os.Remove(path)
+		_ = f.Close()
+		_ = os.Remove(path)
 		return errPrivate
 	}
 	_, err = f.Write(data)
@@ -270,7 +270,7 @@ func writePrivate(path string, data []byte) error {
 		err = closeErr
 	}
 	if err != nil {
-		os.Remove(path)
+		_ = os.Remove(path)
 	}
 	return err
 }

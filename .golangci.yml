@@ -1,0 +1,61 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - staticcheck
+    - errcheck
+    - ineffassign
+    - unused
+    - revive
+    - depguard
+  settings:
+    revive:
+      rules:
+        - name: var-naming
+        - name: receiver-naming
+        - name: context-as-argument
+        - name: error-return
+    depguard:
+      rules:
+        offline-only:
+          files: ["$all", "!$test", "!**/examples/offline/**"]
+          deny:
+            - pkg: github.com/prabogey/kalcp/internal/sample
+              desc: Only tests and the offline example may use fictional markets.
+        mcp:
+          files: ["**/internal/mcpserver/**", "!$test"]
+          deny:
+            - pkg: github.com/prabogey/kalcp/internal/kalshi
+              desc: Pass the draft function into the MCP server.
+        domain:
+          files: ["**/internal/{ticket,kalshi,sample}/**", "!$test"]
+          deny:
+            - pkg: github.com/modelcontextprotocol/go-sdk
+              desc: Keep MCP types in the server adapter.
+            - pkg: github.com/prabogey/kalcp/internal/mcpserver
+              desc: Market and ticket logic must be independent of the server.
+        sources:
+          files: ["**/internal/{kalshi,sample}/**", "!$test"]
+          deny:
+            - pkg: github.com/prabogey/kalcp/internal/ticket
+              desc: Market sources supply data to the ticket package.
+  exclusions:
+    rules:
+      # Setup errors are displayed as sentences. Kalshi is a proper noun.
+      - linters: [staticcheck]
+        text: '^ST1005:'
+        path: '^cmd/setup/'
+      - linters: [staticcheck]
+        text: '^ST1005:'
+        source: '"Kalshi '
+      # Deferred cleanup is best effort. Check explicit closes after writes.
+      - linters: [errcheck]
+        source: '^\s*defer [\w.]+\.Close\(\)'
+
+formatters:
+  enable: [goimports]
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/prabogey/kalcp

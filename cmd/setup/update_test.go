@@ -92,7 +92,9 @@ func TestReleaseSwitch(t *testing.T) {
 			if _, err := step("update", old); err == nil || !sameBinary(exe, target) {
 				t.Fatal("competing update changed installation")
 			}
-			lock.Close()
+			if err := lock.Close(); err != nil {
+				t.Fatal(err)
+			}
 			failRestart = true
 			if _, err := step("update", old); !errors.Is(err, errOffline) || !sameBinary(exe, target) {
 				t.Fatal("restart failure did not restore A", err)

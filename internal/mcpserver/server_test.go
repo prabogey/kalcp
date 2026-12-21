@@ -2,10 +2,14 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
+	"os"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/prabogey/kalcp/internal/buildinfo"
 	"github.com/prabogey/kalcp/internal/sample"
 	"github.com/prabogey/kalcp/internal/ticket"
@@ -19,13 +23,13 @@ func connect(t *testing.T, srv *mcp.Server) *mcp.ClientSession {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { ss.Close() })
+	t.Cleanup(func() { _ = ss.Close() })
 	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
 	cs, err := client.Connect(ctx, ct, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { cs.Close() })
+	t.Cleanup(func() { _ = cs.Close() })
 	return cs
 }
 
@@ -83,6 +87,46 @@ func TestSetupPrompt(t *testing.T) {
 	}
 }
 
+func TestToolContract(t *testing.T) {
+	data, err := os.ReadFile("testdata/draft_buy_limit.schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want map[string]any
+	if err := json.Unmarshal(data, &want); err != nil {
+		t.Fatal(err)
+	}
+	for name, mode := range map[string]Mode{"offline": Offline, "public": Public, "signed": Signed} {
+		t.Run(name, func(t *testing.T) {
+			cs := connect(t, New(mode, ticket.New(sample.Source{}).Draft))
+			list, err := cs.ListTools(t.Context(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(list.Tools) != 1 || list.NextCursor != "" {
+				t.Fatal("expected exactly one tool")
+			}
+			tool := list.Tools[0]
+			if tool.Name != "draft_buy_limit" || tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
+				t.Fatalf("expected read-only draft_buy_limit, got %q with annotations %+v", tool.Name, tool.Annotations)
+			}
+			// Compare the schema seen by clients, allowing edits to the help text.
+			got, ok := tool.InputSchema.(map[string]any)
+			if !ok {
+				t.Fatalf("unexpected input schema type %T", tool.InputSchema)
+			}
+			properties, _ := got["properties"].(map[string]any)
+			for _, value := range properties {
+				property, _ := value.(map[string]any)
+				delete(property, "description")
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("draft_buy_limit input schema changed\ngot  %v\nwant %v", got, want)
+			}
+		})
+	}
+}
+
 func TestMCP(t *testing.T) {
 	ctx := t.Context()
 	d := ticket.New(sample.Source{})
@@ -94,10 +138,6 @@ func TestMCP(t *testing.T) {
 	init := cs.InitializeResult()
 	if init.Capabilities.Prompts != nil || !strings.Contains(init.Instructions, "Offline example") {
 		t.Fatal("offline demo should not offer credential setup")
-	}
-	list, err := cs.ListTools(ctx, nil)
-	if err != nil || len(list.Tools) != 1 || list.Tools[0].Name != "draft_buy_limit" || !list.Tools[0].Annotations.ReadOnlyHint {
-		t.Fatal(list, err)
 	}
 	call := func(changes map[string]any) *mcp.CallToolResult {
 		t.Helper()
