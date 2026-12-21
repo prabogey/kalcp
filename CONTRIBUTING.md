@@ -8,7 +8,7 @@ Use a local branch and keep changes focused. Start with the [offline example](RE
 | --- | --- |
 | [main.go](main.go) | Parse flags, initialize the client and run the stdio server. |
 | [cmd/setup](cmd/setup) | Build, verify and register a per-user installation. The optional desktop tab lives in `cmd/setup/desktop`. |
-| [internal/kalshi](internal/kalshi) | Authenticate, pace allowed GETs, verify response identity and read fee metadata. |
+| [internal/kalshi](internal/kalshi) | Authenticate, pace REST reads and signed ticker connections, and verify response identity. |
 | [internal/marketdata](internal/marketdata) | Search, resolve contracts and format price and depth data independently of drafts. |
 | [internal/present](internal/present) | Escape untrusted text for Markdown. |
 | [internal/ticket](internal/ticket) | Resolve candidates, validate price bands, calculate premiums and fees and format drafts. |

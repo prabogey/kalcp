@@ -2,7 +2,7 @@
 
 [Chat setup](installation.md) · [Host requirements](distribution.md) · [Validation and fees](validation.md)
 
-Public access is enough to check markets and draft tickets. Signing can use your account’s [read budget](https://docs.kalshi.com/getting_started/rate_limits). A separate Kalshi connector’s login cannot authorize this local server.
+Public access is enough to check markets and draft tickets. Signing enables timestamped ticker updates and uses your account’s [read budget](https://docs.kalshi.com/getting_started/rate_limits). A separate Kalshi connector’s login cannot authorize this local server.
 
 ## Create a dedicated key
 
@@ -38,19 +38,21 @@ Ask the agent to recheck access, rotate the key or switch to public reads. It ve
 
 ## What gets sent
 
-The live binary restricts GET requests to `https://external-api.kalshi.com/trade-api/v2`. No redirects are followed. Single-resource responses are limited to 64 KiB. A page of events and their nested markets can use up to 4 MiB. Signed startup, search and drafting each have a six-second deadline.
+Kalcp restricts REST requests to GETs under `https://external-api.kalshi.com/trade-api/v2`. No redirects are followed. Single-resource responses are limited to 64 KiB. A page of events and their nested markets can use up to 4 MiB. Signed startup, search and drafting each have a six-second deadline.
 
 | When | Path | Purpose |
 | --- | --- | --- |
 | Signed startup | `/api_keys` | Kalshi returns metadata for all keys. The client compares the configured ID and scopes locally. |
 | Signed startup | `/account/limits` | Verify the production account and read its token budget. |
 | Discovery | `/events?status=open&with_nested_markets=true&limit=50` | Page through open events with an optional series ticker and an encoded continuation cursor. |
-| Each candidate | `/markets/{ticker}` | Check the exact outcome and trading rules. |
+| Exact market | `/markets/{ticker}` | Read contract details or snapshot prices, or verify a contract for depth, a live quote or a draft. |
 | Order book | `/markets/{ticker}/orderbook?depth=N` | Read up to 20 bid levels per side after verifying the contract. |
 | Valid draft | `/events/{event_ticker}?exclude_markets=true` | Resolve the event's fee override and series. |
 | No override | `/series/{series_ticker}` | Read the parent fee type and multiplier. |
 
-A draft uses at most three application requests. At startup Kalcp reads the ID and file path from the chosen local profile or process environment. It signs the timestamp, method and request path locally. Kalshi receives the key ID, timestamp and signature on signed GETs. The MCP setup instructions report the access mode and, for packaged builds, the public release identity. Neither the private key nor the user's limit, side, quantity or cap is sent to Kalshi. The MCP client receives the request and draft and may retain them.
+Only an explicit `get_quote` call with `live: true` in signed mode opens a connection to `wss://external-api-ws.kalshi.com/trade-api/ws/v2`. The upgrade uses a signed GET. Kalcp subscribes to the public `ticker` channel for one market, waits for one update and closes the socket. It verifies contract status over REST before subscribing and after receiving the update. The [timing and freshness checks](validation.md#timestamped-ticker-updates) also apply when the market is quiet.
+
+A draft uses at most three application requests. At startup Kalcp reads the ID and file path from the chosen local profile or process environment. It signs the timestamp, method and request path locally. Kalshi receives the key ID, timestamp and signature on signed GETs. The MCP setup instructions report the access mode and, for packaged builds, the public release identity. Neither the private key nor the user's limit, side, quantity or cap is sent to Kalshi. The MCP client receives requests and results and may retain them.
 
 ## Discovery limits
 

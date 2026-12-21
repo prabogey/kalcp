@@ -114,6 +114,9 @@ func offer(price, size string) int {
 	return n
 }
 
+// Prices and spreads use integer ten-thousandths of a dollar.
+func priceDollars(units int) string { return fmt.Sprintf("%d.%04d", units/unit, units%unit) }
+
 func hundredths(units int) string {
 	return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%d.%02d", units/100, units%100), "0"), ".")
 }

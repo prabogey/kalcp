@@ -20,3 +20,10 @@ func TestPriceParsingIndependentOfMetadata(t *testing.T) {
 		t.Fatal("unexpected price type affected metadata or exposed a partial quote", m, err)
 	}
 }
+
+func TestMarketRequiresOutcomeSuffix(t *testing.T) {
+	m := Market{Event: "DEMO-RACE", Ticker: "DEMO-RACE-"}
+	if m.Matches(m.Ticker) {
+		t.Fatal("accepted an empty outcome suffix")
+	}
+}

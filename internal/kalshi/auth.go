@@ -121,7 +121,7 @@ func readKeyFile(path string) ([]byte, error) {
 	return data, nil
 }
 
-// Sign only the fixed-origin GET assembled in Client.get, after pacing.
+// Sign only the fixed-origin REST GET or ticker WebSocket upgrade after pacing.
 // Kalshi excludes query parameters from the pre-sign text.
 func (c *credentials) sign(req *http.Request, now time.Time) error {
 	stamp := strconv.FormatInt(now.UnixMilli(), 10)

@@ -54,7 +54,7 @@ func ValidTicker(id string) bool { return identifier.MatchString(id) }
 
 // Matches checks both the exact contract and its parent event.
 func (m Market) Matches(id string) bool {
-	return m.Ticker == id && ValidTicker(m.Event) && strings.HasPrefix(id, m.Event+"-")
+	return m.Ticker == id && ValidTicker(m.Event) && len(id) > len(m.Event)+1 && strings.HasPrefix(id, m.Event+"-")
 }
 
 // Market rejects a mismatched ticker or parent event before returning data.

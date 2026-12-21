@@ -47,7 +47,7 @@ The exchange rounds the trade fee up to a millionth of a dollar, then aligns the
 
 During development, a connector lookup exposed contract identity and status but lacked the per-market price bands needed for validation. The server independently reads the market for every draft. A signed-out form comparison informed the rounding tests. Signed-in previews, actual fills and an end-to-end ChatGPT connection remain unverified.
 
-The public examples reproduce calculation and protocol behavior using invented inputs. They do not contain exchange responses, screenshots or account records. The [example transcript](transcript.txt) comes from the offline server and the independent Python client. It includes MCP initialization, tool listing and both calls.
+The public examples reproduce calculation and protocol behavior using invented inputs. They do not contain exchange responses, screenshots or account records. The [example transcript](transcript.txt) comes from the offline server and the independent Python client. It includes MCP initialization, tool listing, four market lookups and both drafts.
 
 ## Reference documents
 

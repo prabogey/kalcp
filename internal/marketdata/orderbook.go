@@ -67,12 +67,7 @@ func Orderbook(ctx context.Context, src OrderbookSource, req OrderbookRequest) (
 		return OrderbookResult{}, ctx.Err()
 	}
 	if err != nil {
-		for _, safe := range []error{kalshi.ErrStale, kalshi.ErrAuth, kalshi.ErrLimited, context.Canceled, context.DeadlineExceeded} {
-			if errors.Is(err, safe) {
-				return OrderbookResult{}, safe
-			}
-		}
-		return OrderbookResult{}, errors.New("could not verify the order book, retry the lookup")
+		return OrderbookResult{}, readFailure(err, "could not verify the order book, retry the lookup")
 	}
 	if err := checkActive(m, at); err != nil {
 		return OrderbookResult{}, err
@@ -102,13 +97,10 @@ func Orderbook(ctx context.Context, src OrderbookSource, req OrderbookRequest) (
 			return OrderbookResult{}, errors.New("crossed order book, request a fresh snapshot")
 		}
 		r.State = "two_sided"
-		r.Spread = bookDollars(ask - bid)
+		r.Spread = priceDollars(ask - bid)
 	}
 	return r, nil
 }
-
-// All valid levels and spreads are strictly below $1.
-func bookDollars(units int) string { return fmt.Sprintf("0.%04d", units) }
 
 // A bid for one outcome is also an ask for the other at the complementary price.
 // Sorting once by descending bid produces ascending asks with the same sizes.
@@ -133,8 +125,8 @@ func bookLevels(raw [][]string, depth int) ([]Level, []Level, error) {
 	slices.Reverse(prices)
 	bids, asks := make([]Level, len(raw)), make([]Level, len(raw))
 	for i, p := range prices {
-		bids[i] = Level{Price: bookDollars(p), Quantity: quantities[p]}
-		asks[i] = Level{Price: bookDollars(unit - p), Quantity: quantities[p]}
+		bids[i] = Level{Price: priceDollars(p), Quantity: quantities[p]}
+		asks[i] = Level{Price: priceDollars(unit - p), Quantity: quantities[p]}
 	}
 	return bids, asks, nil
 }

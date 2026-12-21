@@ -78,12 +78,7 @@ func Search(ctx context.Context, src SearchSource, req SearchRequest) (SearchRes
 		}
 		page, err := src.Events(ctx, series, cursor)
 		if err != nil {
-			for _, safe := range []error{kalshi.ErrAuth, kalshi.ErrStale, kalshi.ErrLimited, context.Canceled, context.DeadlineExceeded} {
-				if errors.Is(err, safe) {
-					return SearchResult{}, safe
-				}
-			}
-			return SearchResult{}, errors.New("could not verify open events, narrow the series and retry")
+			return SearchResult{}, readFailure(err, "could not verify open events, narrow the series and retry")
 		}
 		result.EventsScanned += len(page.Events)
 		for _, event := range page.Events {

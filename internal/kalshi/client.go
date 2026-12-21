@@ -1,4 +1,4 @@
-// Package kalshi reads market and fee metadata from a fixed set of exchange endpoints.
+// Package kalshi reads market data and fees from fixed REST and WebSocket endpoints.
 package kalshi
 
 import (

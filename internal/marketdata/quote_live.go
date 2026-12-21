@@ -3,7 +3,6 @@ package marketdata
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/prabogey/kalcp/internal/kalshi"
@@ -30,18 +29,10 @@ func liveQuote(ctx context.Context, source MarketSource, ticker string) (QuoteRe
 	}
 	u, err := feed.Ticker(ctx, ticker)
 	switch {
-	case errors.Is(err, kalshi.ErrAuth):
-		return QuoteResult{}, kalshi.ErrAuth
-	case errors.Is(err, kalshi.ErrLimited):
-		return QuoteResult{}, kalshi.ErrLimited
-	case errors.Is(err, kalshi.ErrStale):
-		return QuoteResult{}, kalshi.ErrStale
-	case errors.Is(err, context.Canceled):
-		return QuoteResult{}, context.Canceled
 	case errors.Is(err, context.DeadlineExceeded):
 		return QuoteResult{}, errors.New("no ticker update arrived in time, retry or omit live for a potentially delayed snapshot")
 	case err != nil || u.Ticker != ticker:
-		return QuoteResult{}, errors.New("could not verify a live ticker update")
+		return QuoteResult{}, readFailure(err, "could not verify a live ticker update")
 	}
 
 	// The ticker channel has no trading status. A market may close early
@@ -77,5 +68,5 @@ func complementOffer(price, size string) string {
 	if value == 0 {
 		return ""
 	}
-	return fmt.Sprintf("0.%04d", unit-value)
+	return priceDollars(unit - value)
 }

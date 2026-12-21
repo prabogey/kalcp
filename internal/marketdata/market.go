@@ -36,6 +36,17 @@ func Details(ctx context.Context, source MarketSource, req MarketRequest) (Marke
 	return MarketResult{Market: m, EventURL: "https://kalshi.com/events/" + strings.ToLower(m.Event), RetrievedAt: at}, nil
 }
 
+// readFailure returns only known safe errors. Upstream errors can include
+// sensitive request details, even when wrapping an otherwise safe sentinel.
+func readFailure(err error, fallback string) error {
+	for _, safe := range []error{kalshi.ErrStale, kalshi.ErrAuth, kalshi.ErrLimited, context.Canceled, context.DeadlineExceeded} {
+		if errors.Is(err, safe) {
+			return safe
+		}
+	}
+	return errors.New(fallback)
+}
+
 func readMarket(ctx context.Context, source MarketSource, ticker string) (kalshi.Market, time.Time, error) {
 	if !kalshi.ValidTicker(ticker) {
 		return kalshi.Market{}, time.Time{}, errors.New("supply one exact market ticker")
@@ -47,14 +58,8 @@ func readMarket(ctx context.Context, source MarketSource, ticker string) (kalshi
 	switch {
 	case ctx.Err() != nil:
 		err = ctx.Err()
-	case errors.Is(err, kalshi.ErrAuth):
-		err = kalshi.ErrAuth
-	case errors.Is(err, kalshi.ErrLimited):
-		err = kalshi.ErrLimited
-	case errors.Is(err, kalshi.ErrStale):
-		err = kalshi.ErrStale
-	case err != nil || !m.Matches(ticker) || ticker == m.Event+"-":
-		err = errors.New("could not verify the market, check the ticker and retry")
+	case err != nil || !m.Matches(ticker):
+		err = readFailure(err, "could not verify the market, check the ticker and retry")
 	case m.Status == "" || m.Open.IsZero() || !m.Close.After(m.Open) || strings.TrimSpace(m.Title+m.Yes) == "":
 		err = errors.New("incomplete market details")
 	default:
