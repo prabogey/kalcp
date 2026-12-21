@@ -61,12 +61,15 @@ func TestCodexHiddenEntry(t *testing.T) {
 }
 
 func TestCodexToolFilters(t *testing.T) {
-	for _, filter := range []string{`"enabled_tools":[]`, `"disabled_tools":["draft_buy_limit"]`} {
+	for _, filter := range []string{
+		`"enabled_tools":[]`, `"disabled_tools":["draft_buy_limit"]`,
+		`"enabled_tools":["draft_buy_limit"]`, `"disabled_tools":["get_quote"]`,
+	} {
 		cli := func(string, ...string) ([]byte, []byte, error) {
 			return []byte(`{"enabled":true,"transport":{"command":"test"},` + filter + `}`), nil, nil
 		}
 		if _, err := registered(cli, "codex", command{Command: "test"}); err != errConflict {
-			t.Fatal("accepted an entry hiding draft_buy_limit")
+			t.Fatal("accepted an entry hiding a required tool")
 		}
 	}
 }

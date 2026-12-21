@@ -86,5 +86,7 @@ func (m Market) write(b *strings.Builder) {
 			fmt.Fprintf(b, "\n- %s–%s in steps of %s", present.Text(band.Start), present.Text(band.End), present.Text(band.Step))
 		}
 	}
-	fmt.Fprintf(b, "\n\n[Open the event on Kalshi](%s) and select the exact ticker manually.", m.EventURL)
+	if m.EventURL != "" {
+		fmt.Fprintf(b, "\n\n[Open the event on Kalshi](%s) and select the exact ticker manually.", m.EventURL)
+	}
 }

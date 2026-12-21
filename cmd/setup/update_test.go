@@ -42,6 +42,7 @@ func TestReleaseSwitch(t *testing.T) {
 			}
 			// The test executable doubles as an unversioned MCP server with
 			// synthetic account responses. Migrate it on the first upgrade.
+			t.Setenv("KALCP_TEST_LEGACY", "1")
 			old := buildinfo.ID()
 			exe, err := os.Executable()
 			if err != nil {
@@ -50,6 +51,9 @@ func TestReleaseSwitch(t *testing.T) {
 			target, account := client.entry.Command, client.entry.Args[1]
 			if os.Remove(target) != nil || copyProgram(exe, target) != nil {
 				t.Fatal("cannot stage the legacy server")
+			}
+			if verify(exe, account, mode == "public") == nil {
+				t.Fatal("fresh install accepted a legacy-only tool list")
 			}
 			profile, err := digest(account)
 			if err != nil {
@@ -119,7 +123,7 @@ func TestReleaseSwitch(t *testing.T) {
 			if got, err := digest(account); err != nil || got != profile || client.adds != 1 {
 				t.Fatal("changed profile or registration")
 			}
-			if err := verifyBuild(target, account, mode == "public", old, nil); err != nil {
+			if err := verifyBuild(target, account, mode == "public", old, nil, allowLegacyTools); err != nil {
 				t.Fatal("restored server did not confirm original mode", err)
 			}
 		})
