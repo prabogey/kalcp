@@ -98,11 +98,16 @@ func TestHalfCentAndCap(t *testing.T) {
 	a := order()
 	a.Tickers = []string{sample.Half}
 	a.Limit = "0.425"
-	contains(t, d.Draft(t.Context(), a), "READY", "increment $0.005", "premium before fees $5.10", "Fee unknown")
+	r := d.Review(t.Context(), a)
+	contains(t, r.Markdown(), "READY", "increment $0.005", "premium before fees $5.10", "Fee unknown", "Total unknown")
+	if r.Fee == nil || r.Fee.UnknownReason == "" || r.Fee.DirectFee != "" || r.Fee.DirectTotal != "" ||
+		r.Fee.CentFee != "" || r.Fee.CentTotal != "" {
+		t.Fatalf("expected unknown fees and totals, got %+v", r.Fee)
+	}
 	cap := "5.10"
 	a.Cap = &cap
 	got := d.Draft(t.Context(), a)
-	contains(t, got, Notice, "BLOCKED", "all-in cap $5.10", "premium before fees $5.10", "Fee unknown")
+	contains(t, got, Notice, "BLOCKED", "all-in cap $5.10", "premium before fees $5.10", "Fee unknown", "Total unknown")
 	if strings.Contains(got, "READY") {
 		t.Fatal(got)
 	}

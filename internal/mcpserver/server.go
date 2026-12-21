@@ -77,8 +77,15 @@ func New(mode Mode, source Source) *mcp.Server {
 		})
 	d := ticket.New(source)
 	register(s, mode, "draft_buy_limit", ticket.Notice+
-		" Use only for requested drafts or explicit comparison. Confirm the exact ticker. Never infer side, limit or quantity, or omit a stated cap. "+
-		"Show status, reason, terms, premium, separate fees, cap and applicable rules for manual review.",
+		" Use only for requested drafts or explicit comparison. Before drafting, confirm the exact ticker, side, limit and whole quantity. "+
+		"Ask for missing terms. Never infer a limit from a quote. Keep explicit quantities. "+
+		"For “$10 including fees” or a prior hard cap, preserve all_in_cap on every call. Allow for fees when sizing and never assume a rate. "+
+		"Otherwise “$10 worth” means premium only. Omit all_in_cap and say fees are extra without asking. "+
+		"To size a premium budget, wait for the user to supply or confirm a valid limit. Propose floor(budget / limit) using integer $0.0001 units. "+
+		"Show premium and any unallocated budget. "+
+		"If one contract costs too much, explain and stop. Wait for confirmation of proposed quantities. "+
+		"Explain conflicts and ask before changing terms. Show status, reason, terms, premium, estimated fees and total, cap and rules for manual review. "+
+		"If fees are unknown, label both fees and total unknown.",
 		func(ctx context.Context, a ticket.Request) (draftOutput, error) {
 			r := d.Review(ctx, a)
 			if mode == Offline {

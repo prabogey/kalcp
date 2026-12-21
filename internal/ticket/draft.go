@@ -20,9 +20,9 @@ const (
 type Request struct {
 	Tickers  []string `json:"tickers" jsonschema:"One exact market ticker or 2-3 competing candidates for comparison"`
 	Side     string   `json:"side,omitempty" jsonschema:"Explicit buy side yes or no"`
-	Limit    string   `json:"limit,omitempty" jsonschema:"User limit per contract in dollars as a decimal string such as 0.425"`
-	Quantity int64    `json:"quantity,omitempty" jsonschema:"Positive whole contracts up to 1000000"`
-	Cap      *string  `json:"all_in_cap,omitempty" jsonschema:"User's hard all-in dollar cap as a decimal string. Omit only if none."`
+	Limit    string   `json:"limit,omitempty" jsonschema:"User-supplied or confirmed limit per contract in dollars as a decimal string such as 0.425. Never infer from a quote."`
+	Quantity int64    `json:"quantity,omitempty" jsonschema:"User-supplied or confirmed whole contracts from 1 to 1000000. Keep explicit quantities unchanged."`
+	Cap      *string  `json:"all_in_cap,omitempty" jsonschema:"Explicit hard total including fees as a decimal dollar string. Preserve across revisions. Omit for ordinary dollar budgets."`
 }
 
 // Source is the read-only boundary. The production adapter verifies identifiers.

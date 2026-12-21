@@ -28,21 +28,23 @@ func run(args []string) (err error) {
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
 
-	// Copy only the module inputs, embedded assets and scripts used by tests.
+	// Copy only the module inputs, assets, examples and scripts used by tests.
 	// Exclude the runner itself so a nested go test ./... cannot recurse.
 	for _, name := range []string{"cmd", "internal", "examples"} {
 		if err := os.CopyFS(filepath.Join(dir, name), os.DirFS(name)); err != nil {
 			return err
 		}
 	}
-	if err := os.Mkdir(filepath.Join(dir, "scripts"), 0755); err != nil {
-		return err
+	for _, name := range []string{"scripts", "docs"} {
+		if err := os.Mkdir(filepath.Join(dir, name), 0755); err != nil {
+			return err
+		}
 	}
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		return err
 	}
-	files = append(files, "go.mod", "go.sum", ".golangci.yml", "scripts/install.sh", "scripts/prepare.sh")
+	files = append(files, "go.mod", "go.sum", ".golangci.yml", "scripts/install.sh", "scripts/prepare.sh", "docs/validation.md")
 	for _, name := range files {
 		data, err := os.ReadFile(name)
 		if err != nil {

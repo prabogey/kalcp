@@ -113,6 +113,9 @@ func TestToolContract(t *testing.T) {
 				if !strings.Contains(cs.InitializeResult().Instructions, tool.Name) {
 					t.Errorf("missing guidance for %q", tool.Name)
 				}
+				if tool.Name == "draft_buy_limit" {
+					checkBudgetGuidance(t, cs.InitializeResult().Instructions, tool.Description)
+				}
 				checkSchema(t, tool)
 			}
 		})
