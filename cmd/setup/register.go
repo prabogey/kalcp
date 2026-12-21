@@ -110,8 +110,7 @@ func registered(cli clientCLI, client string, want command) (bool, error) {
 			DisabledTools []string `json:"disabled_tools"`
 		}
 		if json.Unmarshal(data, &saved) == nil && saved.Enabled &&
-			(saved.EnabledTools == nil || slices.Contains(saved.EnabledTools, "draft_buy_limit")) &&
-			!slices.Contains(saved.DisabledTools, "draft_buy_limit") &&
+			toolsVisible(saved.EnabledTools, saved.DisabledTools) &&
 			saved.Transport.Command == want.Command && slices.Equal(saved.Transport.Args, want.Args) {
 			return true, nil
 		}

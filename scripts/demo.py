@@ -37,23 +37,55 @@ def run(raw):
         call(1, "initialize", protocolVersion="2025-11-25",
              capabilities={}, clientInfo=dict(name="kalcp-example", version="1"))
         call(None, "notifications/initialized")
-        tools = call(2, "tools/list")["tools"]
-        if [tool["name"] for tool in tools] != ["draft_buy_limit"]:
-            raise RuntimeError("Expected exactly one draft tool")
-        order = dict(tickers=["DEMO-RACE-RED"], side="yes", limit="0.16", quantity=12)
-        cases = [
-            (order, "READY for manual review", "$1.92"),
-            (dict(order, tickers=["DEMO-FAIR-RAIN"], limit="0.425", all_in_cap="5.10"),
-             "BLOCKED", "$5.10"),
-        ]
-        for i, (args, expected, premium) in enumerate(cases, 3):
-            result = call(i, "tools/call", name=tools[0]["name"], arguments=args)
-            ticket = result["content"][0]["text"]
+        listing = call(2, "tools/list")
+        tools = listing["tools"]
+        expected = {"search_markets", "get_market", "get_quote", "get_orderbook", "draft_buy_limit"}
+        if (listing.get("nextCursor") or len(tools) != len(expected)
+                or {tool["name"] for tool in tools} != expected
+                or not all(t["annotations"]["readOnlyHint"] for t in tools)):
+            raise RuntimeError("Expected exactly five read-only tools")
+
+        def tool(request_id, name, **args):
+            result = call(request_id, "tools/call", name=name, arguments=args)
+            text = result["content"][0]["text"]
+            data = result["structuredContent"]
+            if (result.get("isError") or len(result["content"]) != 1
+                    or not text.startswith("OFFLINE EXAMPLE") or not data.get("offline")
+                    or "kalshi.com/events" in json.dumps(result)):
+                raise RuntimeError(f"Unexpected offline response for {name}")
+            if name == "draft_buy_limit":
+                if (f"Draft only. No order placed.\n{data['status'].upper()}" not in text
+                        or f"premium before fees ${data['maximum_premium']}" not in text):
+                    raise RuntimeError("Draft and structured terms disagree")
+            elif "BLOCKED" in text or "Draft only" in text:
+                raise RuntimeError(f"Unexpected draft for {name}")
             if not raw:
-                print(ticket, end="\n\n")
-            heading = "OFFLINE EXAMPLE\nDraft only. No order placed.\n" + expected
-            if not ticket.startswith(heading) or f"premium before fees {premium}" not in ticket:
-                raise RuntimeError(f"Unexpected example ticket for {args['tickers'][0]}")
+                print(text, end="\n\n")
+            return data
+
+        search = tool(3, "search_markets", query="Who wins the Red vs Blue relay?")
+        choices = {c["outcome"]: c["ticker"] for c in search["candidates"]}
+        if choices != {"Red": "DEMO-RACE-RED", "Blue": "DEMO-RACE-BLUE"}:
+            raise RuntimeError("Expected both relay teams")
+        # The example user explicitly selects Red.
+        ticker = choices["Red"]
+        market = tool(4, "get_market", ticker=ticker)
+        quote = tool(5, "get_quote", ticker=ticker)
+        book = tool(6, "get_orderbook", ticker=ticker, depth=1)
+        if (market["market"]["ticker"] != ticker or quote["ticker"] != ticker
+                or quote["source"] != "snapshot" or quote["prices"]["yes_ask_dollars"] != "0.1700"
+                or book["ticker"] != ticker or len(book["yes_asks"]) != 1
+                or book["yes_asks"][0]["price_dollars"] != "0.1700"):
+            raise RuntimeError("Unexpected relay contract or prices")
+
+        order = dict(tickers=[ticker], side="yes", limit="0.16", quantity=12)
+        ready = tool(7, "draft_buy_limit", **order)
+        capped = tool(8, "draft_buy_limit", **dict(
+            order, tickers=["DEMO-FAIR-RAIN"], limit="0.425", all_in_cap="5.10"))
+        if (ready["status"] != "ready" or ready["maximum_premium"] != "1.92"
+                or capped["status"] != "blocked" or capped["all_in_cap"] != "5.10"
+                or capped["maximum_premium"] != "5.10" or not capped["reason"]):
+            raise RuntimeError("Unexpected manual ticket")
         server.stdin.close()
         return server.wait(timeout=5)
 

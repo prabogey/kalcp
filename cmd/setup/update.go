@@ -48,10 +48,10 @@ func (r *result) compareBuilds() {
 	}
 	if r.Running == r.Installed {
 		r.Activation = "current"
-		r.Next = "Builds match. Confirm the mode and draft_buy_limit in this conversation."
+		r.Next = "Builds match. Confirm the mode and read-only tools for this build in this conversation."
 		return
 	}
-	r.Next = "Installed, reload required. Confirm the build, mode and draft_buy_limit in a fresh client session."
+	r.Next = "Installed, reload required. Confirm the build, mode and read-only tools for this build in a fresh client session."
 }
 
 // Updating must never add a registration, even if a project entry disappeared.
@@ -99,7 +99,7 @@ func rememberPrevious(target, program, stage string) error {
 		profile := filepath.Join(stage, "probe.json")
 		var id string
 		if writePrivate(profile, []byte(`{"public":true}`)) != nil ||
-			verifyBuild(target, profile, true, "", &id) != nil ||
+			verifyBuild(target, profile, true, "", &id, allowLegacyTools) != nil ||
 			saveRelease(root, target, "", id) != nil {
 			return errPrevious
 		}
@@ -178,7 +178,7 @@ func stageRollback(target, binary string, public bool) (string, func(string, str
 		if !public {
 			profile = probe
 		}
-		return verifyBuild(program, profile, true, r.Build, nil)
+		return verifyBuild(program, profile, true, r.Build, nil, allowLegacyTools)
 	}
 	return r.Build, check, nil
 }

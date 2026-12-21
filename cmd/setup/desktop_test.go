@@ -174,7 +174,7 @@ func checkTraffic(t *testing.T, server command) {
 	if err := session.Close(); err != nil {
 		t.Fatal("fixture shutdown failed")
 	}
-	if err != nil || len(list.Tools) != 1 || list.Tools[0].Name != "draft_buy_limit" || !strings.Contains(traffic.String(), mcpserver.SignedStatus) {
+	if err != nil || !verifyTools(list, "", currentTools) || !strings.Contains(traffic.String(), mcpserver.SignedStatus) {
 		t.Fatal("missing signed handshake")
 	}
 	noLeaks(t, traffic.String()+diagnostic.String()+strings.Join(cmd.Args, " "))

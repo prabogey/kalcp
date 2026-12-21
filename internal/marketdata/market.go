@@ -22,7 +22,7 @@ type MarketRequest struct {
 
 type MarketResult struct {
 	Market      kalshi.Market `json:"market"`
-	EventURL    string        `json:"event_url"`
+	EventURL    string        `json:"event_url,omitempty"`
 	RetrievedAt time.Time     `json:"retrieved_at"`
 }
 
@@ -112,6 +112,10 @@ func (r MarketResult) Markdown() string {
 			fmt.Fprintf(&b, "\n- %s–%s · Step %s", present.Text(band.Start), present.Text(band.End), present.Text(band.Step))
 		}
 	}
-	fmt.Fprintf(&b, "\n\n[View event on Kalshi](%s) · Retrieved %s · Status may be delayed.", r.EventURL, r.RetrievedAt.Format(time.RFC3339))
+	b.WriteString("\n\n")
+	if r.EventURL != "" {
+		fmt.Fprintf(&b, "[View event on Kalshi](%s) · ", r.EventURL)
+	}
+	fmt.Fprintf(&b, "Retrieved %s · Status may be delayed.", r.RetrievedAt.Format(time.RFC3339))
 	return b.String()
 }

@@ -6,11 +6,14 @@ import (
 	"os"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/prabogey/kalcp/internal/buildinfo"
+	"github.com/prabogey/kalcp/internal/kalshi"
 	"github.com/prabogey/kalcp/internal/sample"
 	"github.com/prabogey/kalcp/internal/ticket"
 )
@@ -42,7 +45,7 @@ func TestReleaseIdentity(t *testing.T) {
 		"canary-" + buildinfo.Commit: "canary-" + buildinfo.Commit,
 	} {
 		buildinfo.Version = tag
-		cs := connect(t, New(Public, ticket.New(sample.Source{}).Draft))
+		cs := connect(t, New(Public, sample.Source{}))
 		init := cs.InitializeResult()
 		if init.ServerInfo.Version != want || !strings.Contains(init.Instructions, want) {
 			t.Fatal("missing release identity")
@@ -58,7 +61,7 @@ func TestSetupPrompt(t *testing.T) {
 	for mode, status := range map[Mode]string{Public: "Public mode", Signed: "Read-only production access verified"} {
 		t.Run(status, func(t *testing.T) {
 			ctx := t.Context()
-			cs := connect(t, New(mode, ticket.New(sample.Source{}).Draft))
+			cs := connect(t, New(mode, sample.Source{}))
 			instructions := cs.InitializeResult().Instructions
 			list, err := cs.ListPrompts(ctx, nil)
 			if err != nil || len(list.Prompts) != 1 || list.Prompts[0].Name != "setup" || len(list.Prompts[0].Arguments) != 0 {
@@ -88,7 +91,37 @@ func TestSetupPrompt(t *testing.T) {
 }
 
 func TestToolContract(t *testing.T) {
-	data, err := os.ReadFile("testdata/draft_buy_limit.schema.json")
+	for name, mode := range map[string]Mode{"offline": Offline, "public": Public, "signed": Signed} {
+		t.Run(name, func(t *testing.T) {
+			cs := connect(t, New(mode, sample.Source{}))
+			list, err := cs.ListTools(t.Context(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			expected := map[string]bool{
+				"search_markets": true, "get_market": true, "get_quote": true,
+				"get_orderbook": true, "draft_buy_limit": true,
+			}
+			if len(list.Tools) != len(expected) || list.NextCursor != "" {
+				t.Fatal("expected exactly five tools")
+			}
+			for _, tool := range list.Tools {
+				if !expected[tool.Name] || tool.Annotations == nil || !tool.Annotations.ReadOnlyHint || tool.OutputSchema == nil {
+					t.Fatalf("unexpected or incomplete tool %q", tool.Name)
+				}
+				delete(expected, tool.Name)
+				if !strings.Contains(cs.InitializeResult().Instructions, tool.Name) {
+					t.Errorf("missing guidance for %q", tool.Name)
+				}
+				checkSchema(t, tool)
+			}
+		})
+	}
+}
+
+func checkSchema(t *testing.T, tool *mcp.Tool) {
+	t.Helper()
+	data, err := os.ReadFile("testdata/" + tool.Name + ".schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,80 +129,151 @@ func TestToolContract(t *testing.T) {
 	if err := json.Unmarshal(data, &want); err != nil {
 		t.Fatal(err)
 	}
+	// Compare the schema seen by clients, allowing edits to the help text.
+	got, ok := tool.InputSchema.(map[string]any)
+	if !ok {
+		t.Fatalf("unexpected input schema type %T", tool.InputSchema)
+	}
+	properties, _ := got["properties"].(map[string]any)
+	for _, value := range properties {
+		property, _ := value.(map[string]any)
+		delete(property, "description")
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%s input schema changed\ngot %v\nwant %v", tool.Name, got, want)
+	}
+}
+
+type countingSource struct {
+	sample.Source
+	markets, fees atomic.Int32
+}
+
+func (s *countingSource) Market(ctx context.Context, id string) (kalshi.Market, error) {
+	s.markets.Add(1)
+	return s.Source.Market(ctx, id)
+}
+
+func (s *countingSource) Fees(ctx context.Context, id string) (kalshi.FeeSchedule, error) {
+	s.fees.Add(1)
+	return s.Source.Fees(ctx, id)
+}
+
+func callTool(t *testing.T, cs *mcp.ClientSession, name string, args map[string]any) *mcp.CallToolResult {
+	t.Helper()
+	res, err := cs.CallTool(t.Context(), &mcp.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Content) != 1 {
+		t.Fatalf("%s returned %d text blocks", name, len(res.Content))
+	}
+	return res
+}
+
+func TestToolResults(t *testing.T) {
 	for name, mode := range map[string]Mode{"offline": Offline, "public": Public, "signed": Signed} {
 		t.Run(name, func(t *testing.T) {
-			cs := connect(t, New(mode, ticket.New(sample.Source{}).Draft))
-			list, err := cs.ListTools(t.Context(), nil)
-			if err != nil {
-				t.Fatal(err)
+			src := &countingSource{}
+			cs := connect(t, New(mode, src))
+			init := cs.InitializeResult()
+			if mode == Offline && (init.Capabilities.Prompts != nil || !strings.Contains(init.Instructions, "Offline example")) {
+				t.Fatal("offline demo should not offer credential setup")
 			}
-			if len(list.Tools) != 1 || list.NextCursor != "" {
-				t.Fatal("expected exactly one tool")
+			exact := map[string]any{"ticker": sample.Red}
+			order := map[string]any{"tickers": []string{sample.Red}, "side": "yes", "limit": "0.16", "quantity": 12}
+			check := func(tool string, args map[string]any, heading, field string) map[string]any {
+				t.Helper()
+				res := callTool(t, cs, tool, args)
+				text := res.Content[0].(*mcp.TextContent).Text
+				data, ok := res.StructuredContent.(map[string]any)
+				if res.IsError || !ok || data[field] == nil || !strings.Contains(text, heading) {
+					t.Fatalf("%s missing %q or %q in %v", tool, heading, field, text)
+				}
+				if (data["offline"] == true) != (mode == Offline) || strings.HasPrefix(text, "OFFLINE EXAMPLE") != (mode == Offline) {
+					t.Fatalf("incorrect offline designation on %q", tool)
+				}
+				raw, err := json.Marshal(res)
+				if err != nil || (mode == Offline && strings.Contains(string(raw), "kalshi.com/events")) {
+					t.Fatalf("unexpected offline link or serialization error for %q", tool)
+				}
+				if tool != "draft_buy_limit" && (strings.Contains(text, "BLOCKED") || strings.Contains(text, ticket.Notice)) {
+					t.Fatal("lookup returned draft messaging")
+				}
+				return data
 			}
-			tool := list.Tools[0]
-			if tool.Name != "draft_buy_limit" || tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
-				t.Fatalf("expected read-only draft_buy_limit, got %q with annotations %+v", tool.Name, tool.Annotations)
+			check("search_markets", map[string]any{"query": "Who wins the Red vs Blue relay?"}, sample.Red, "candidates")
+			check("get_market", exact, "Settlement rules", "market")
+			if check("get_quote", exact, "17¢", "prices")["yes_ask_american_odds_before_fees"] != "+488" {
+				t.Fatal("unexpected odds")
 			}
-			// Compare the schema seen by clients, allowing edits to the help text.
-			got, ok := tool.InputSchema.(map[string]any)
-			if !ok {
-				t.Fatalf("unexpected input schema type %T", tool.InputSchema)
+			check("get_orderbook", exact, "Spread", "yes_asks")
+			if src.fees.Load() != 0 {
+				t.Fatal("lookup checked draft fees")
 			}
-			properties, _ := got["properties"].(map[string]any)
-			for _, value := range properties {
-				property, _ := value.(map[string]any)
-				delete(property, "description")
+			if check("draft_buy_limit", order, ticket.Notice+"\nREADY", "fee")["maximum_premium"] != "1.92" {
+				t.Fatal("incorrect manual premium")
 			}
-			if !reflect.DeepEqual(got, want) {
-				t.Errorf("draft_buy_limit input schema changed\ngot  %v\nwant %v", got, want)
+			order["all_in_cap"] = "1.92"
+			if check("draft_buy_limit", order, ticket.Notice+"\nBLOCKED", "reason")["all_in_cap"] != "1.92" {
+				t.Fatal("lost hard cap")
 			}
 		})
 	}
 }
 
-func TestMCP(t *testing.T) {
-	ctx := t.Context()
-	d := ticket.New(sample.Source{})
-	calls := 0
-	cs := connect(t, New(Offline, func(ctx context.Context, r ticket.Request) string {
-		calls++
-		return d.Draft(ctx, r)
-	}))
-	init := cs.InitializeResult()
-	if init.Capabilities.Prompts != nil || !strings.Contains(init.Instructions, "Offline example") {
-		t.Fatal("offline demo should not offer credential setup")
-	}
-	call := func(changes map[string]any) *mcp.CallToolResult {
-		t.Helper()
-		args := map[string]any{"tickers": []string{sample.Red}, "side": "yes", "limit": "0.16", "quantity": 12}
-		for k, v := range changes {
-			args[k] = v
-		}
-		res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "draft_buy_limit", Arguments: args})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return res
-	}
-	for _, override := range []map[string]any{
-		{"quantity": 1.5},
-		{"all_in_cap": nil},
-		{"status": "active"},
-		{"side": "maybe"},
-		{"url": "https://example.org"},
-		{"private_key": "never accepted"},
+func TestToolErrors(t *testing.T) {
+	src := &countingSource{}
+	cs := connect(t, New(Public, src))
+	for _, test := range []struct {
+		name string
+		args map[string]any
+	}{
+		{"search_markets", map[string]any{"query": "red", "limit": 0}},
+		{"search_markets", map[string]any{"query": "red", "series_ticker": "../secret"}},
+		{"get_market", map[string]any{"ticker": sample.Red, "secret": "value"}},
+		{"get_quote", map[string]any{"ticker": sample.Red, "live": "secret"}},
+		{"get_orderbook", map[string]any{"ticker": sample.Red, "depth": 0}},
+		{"get_orderbook", map[string]any{"ticker": sample.Red, "depth": 21}},
+		{"draft_buy_limit", map[string]any{"tickers": []string{sample.Red}, "quantity": 1.5}},
+		{"draft_buy_limit", map[string]any{"tickers": []string{sample.Red}, "all_in_cap": nil}},
+		{"draft_buy_limit", map[string]any{"tickers": []string{sample.Red}, "status": "active"}},
+		{"draft_buy_limit", map[string]any{"tickers": []string{sample.Red}, "side": "secret"}},
+		{"draft_buy_limit", map[string]any{"tickers": []string{sample.Red}, "url": "https://example.org"}},
+		{"draft_buy_limit", map[string]any{"tickers": []string{sample.Red}, "private_key": "secret"}},
 	} {
-		if !call(override).IsError {
-			t.Fatalf("accepted %v", override)
+		res := callTool(t, cs, test.name, test.args)
+		if !res.IsError || res.StructuredContent != nil || res.Content[0].(*mcp.TextContent).Text != "Invalid arguments. Check the tool schema." {
+			t.Fatalf("invalid input accepted or echoed by %q", test.name)
 		}
 	}
-	if calls != 0 {
-		t.Fatal("schema errors reached the drafter")
+	res := callTool(t, cs, "get_quote", map[string]any{"ticker": sample.Red, "live": true})
+	if !res.IsError || res.StructuredContent != nil || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "live") {
+		t.Fatal("public live request must return guidance without a quote")
 	}
-	for want, changes := range map[string]map[string]any{"READY": nil, "BLOCKED": {"all_in_cap": "1.92"}} {
-		res := call(changes)
-		if res.IsError || !strings.HasPrefix(res.Content[0].(*mcp.TextContent).Text, ticket.Notice+"\n"+want) {
-			t.Fatal(res)
-		}
+	if src.markets.Load() != 0 || src.fees.Load() != 0 {
+		t.Fatal("schema errors or live request reached the public market adapter")
+	}
+}
+
+type signedFeed struct{ sample.Source }
+
+func (signedFeed) Signed() bool { return true }
+
+func (signedFeed) Ticker(_ context.Context, ticker string) (kalshi.TickerUpdate, error) {
+	now := time.Now().UTC()
+	return kalshi.TickerUpdate{
+		Ticker: ticker, UpdatedAt: now.Add(-time.Second), ReceivedAt: now,
+		Prices: kalshi.Prices{YesBid: "0.4100", YesAsk: "0.4200", YesBidSize: "8.00", YesAskSize: "9.25", Last: "0.4000"},
+	}, nil
+}
+
+func TestSignedTicker(t *testing.T) {
+	cs := connect(t, New(Signed, signedFeed{}))
+	res := callTool(t, cs, "get_quote", map[string]any{"ticker": sample.Red, "live": true})
+	data, ok := res.StructuredContent.(map[string]any)
+	if res.IsError || !ok || data["source"] != "ticker" || data["exchange_updated_at"] == nil ||
+		!strings.Contains(res.Content[0].(*mcp.TextContent).Text, "YES ask 42¢") {
+		t.Fatal("missing timestamped update")
 	}
 }

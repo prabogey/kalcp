@@ -22,7 +22,6 @@ import (
 
 	"github.com/prabogey/kalcp/internal/kalshi"
 	"github.com/prabogey/kalcp/internal/mcpserver"
-	"github.com/prabogey/kalcp/internal/ticket"
 )
 
 // In the test executable only, act as the child server with a fake HTTP transport.
@@ -39,7 +38,10 @@ func TestMain(m *testing.M) {
 		if !client.Signed() || os.Getenv("KALCP_TEST_REPORT_PUBLIC") == "1" {
 			mode = mcpserver.Public
 		}
-		s := mcpserver.New(mode, ticket.New(client).Draft)
+		s := mcpserver.New(mode, client)
+		if os.Getenv("KALCP_TEST_LEGACY") == "1" {
+			s.RemoveTools("search_markets", "get_market", "get_quote", "get_orderbook")
+		}
 		if s.Run(context.Background(), mcpserver.Stdio()) != nil {
 			os.Exit(1)
 		}

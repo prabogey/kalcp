@@ -29,7 +29,7 @@ type Result struct {
 type Market struct {
 	Ticker        string        `json:"ticker"`
 	Event         string        `json:"event_ticker"`
-	EventURL      string        `json:"event_url"`
+	EventURL      string        `json:"event_url,omitempty"`
 	Title         string        `json:"title"`
 	Yes           string        `json:"yes_sub_title,omitempty"`
 	No            string        `json:"no_sub_title,omitempty"`

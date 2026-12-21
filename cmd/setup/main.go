@@ -431,7 +431,7 @@ func execute(o options, r *result, paths setupPaths, id string, buildServer func
 	r.Verified = "draft_buy_limit"
 	r.Installed = r.Requested
 	r.Registration = "confirmed"
-	r.Next = "Reload the client if needed and check that this conversation can see Kalcp's drafting tool."
+	r.Next = "Reload the client if needed and confirm the read-only tools for this build in the current conversation."
 	if r.Client == "json" {
 		r.Registration = "pending"
 		r.Servers = map[string]command{"kalcp": server}
@@ -480,10 +480,10 @@ func build(binary string, bundle bool) error {
 // The candidate server must confirm the requested mode and real MCP discovery.
 // No market lookup or order is needed to test the connection.
 func verify(binary, profile string, public bool) error {
-	return verifyBuild(binary, profile, public, buildinfo.ID(), nil)
+	return verifyBuild(binary, profile, public, buildinfo.ID(), nil, currentTools)
 }
 
-func verifyBuild(binary, profile string, public bool, want string, observed *string) error {
+func verifyBuild(binary, profile string, public bool, want string, observed *string, policy toolPolicy) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, "--config", profile)
@@ -516,9 +516,8 @@ func verifyBuild(binary, profile string, public bool, want string, observed *str
 		return errors.New("server did not confirm the requested access mode")
 	}
 	list, err := session.ListTools(ctx, nil)
-	if err != nil || list.NextCursor != "" || len(list.Tools) != 1 || list.Tools[0].Name != "draft_buy_limit" ||
-		list.Tools[0].Annotations == nil || !list.Tools[0].Annotations.ReadOnlyHint {
-		return errors.New("MCP verification failed. Expected only the read-only draft_buy_limit tool")
+	if err != nil || !verifyTools(list, info.Version, policy) {
+		return errors.New("MCP verification failed. Expected the exact read-only tool set for this build")
 	}
 	if observed != nil {
 		*observed = info.Version
