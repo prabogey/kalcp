@@ -1,4 +1,4 @@
-// Package kalshi reads market and fee metadata from a fixed set of exchange endpoints.
+// Package kalshi reads market data and fees from fixed REST and WebSocket endpoints.
 package kalshi
 
 import (
@@ -89,6 +89,12 @@ func (x *Client) get(ctx context.Context, resource, id string, out any) error {
 	if err != nil {
 		return err
 	}
+	return x.getPath(ctx, path, maxResponse, out)
+}
+
+// getPath is private to the fixed-origin endpoint adapters. Each supplies a
+// validated path and a size ceiling appropriate to the response shape.
+func (x *Client) getPath(ctx context.Context, path string, maxBytes int64, out any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, api+path, nil)
 	if err != nil {
 		return err
@@ -122,11 +128,11 @@ func (x *Client) get(ctx context.Context, resource, id string, out any) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("HTTP %d", resp.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse+1))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
 	if err != nil {
 		return err
 	}
-	if len(body) > maxResponse {
+	if int64(len(body)) > maxBytes {
 		return errors.New("response too large")
 	}
 

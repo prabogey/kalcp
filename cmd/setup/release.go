@@ -27,7 +27,7 @@ func stageServer(o options, target, binary string, public bool, buildServer func
 		id, err := stagePin(o.from, binary)
 		p.id, p.helper = id, o.from
 		p.check = func(program, profile string, public bool) error {
-			return verifyBuild(program, profile, public, id, nil)
+			return verifyBuild(program, profile, public, id, nil, allowLegacyTools)
 		}
 		return p, err
 	}

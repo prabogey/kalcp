@@ -23,11 +23,11 @@ func dollars(s string) int64 {
 	return v
 }
 
-func money(v int64) string {
+func amount(v int64) string {
 	if v%100 == 0 {
-		return fmt.Sprintf("$%d.%02d", v/unit, v%unit/100)
+		return fmt.Sprintf("%d.%02d", v/unit, v%unit/100)
 	}
-	return strings.TrimSuffix(fmt.Sprintf("$%d.%04d", v/unit, v%unit), "0")
+	return strings.TrimSuffix(fmt.Sprintf("%d.%04d", v/unit, v%unit), "0")
 }
 
 // Require a complete grid. Shared boundaries must be ticks on both bands.

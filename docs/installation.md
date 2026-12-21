@@ -4,7 +4,7 @@
 
 Send **“Install Kalcp https://github.com/prabogey/kalcp”** in the chat connected to the computer that will run Kalcp. Leave that computer online. If the agent asks for permission to build or update your client’s settings, review the request in chat.
 
-On a new install the agent connects public market data first. That is enough to draft a ticket. Connecting a Kalshi account is optional. You can also say “Install Kalcp with public access only” or “Set up signed reads only.” A repeat installation keeps your current mode by default. For public only, the agent uses `--public` directly and confirms before changing a shared signed profile. For signed only it uses `--connect` directly. This requires no preliminary public installation.
+On a new install the agent connects public market data first. That covers discovery, market details, quote snapshots, order books and manual drafts. Connecting a Kalshi account is optional. You can also say “Install Kalcp with public access only” or “Set up signed reads only.” A repeat installation keeps your current mode by default. For public only, the agent uses `--public` directly and confirms before changing a shared signed profile. For signed only it uses `--connect` directly. This requires no preliminary public installation.
 
 ## Example conversations
 
@@ -14,11 +14,11 @@ On a new install the agent connects public market data first. That is enough to 
 >
 > **Agent** — I’m reading the setup instructions. I found Codex on this Mac and will check the connection after installing.
 >
-> **Agent** — Kalcp is registered. I verified its read-only drafting tool. You can use public market data or connect Kalshi to use your account’s read allowance. Would you like to connect?
+> **Agent** — Kalcp is registered. I verified its five read-only tools. You can use public market data or connect Kalshi to use your account’s read allowance. Would you like to connect?
 >
 > **You** — Stay public.
 >
-> **Agent** — You’re set. I can see `draft_buy_limit` in this chat. For a draft, give me the market ticker, Yes or No, limit price and number of contracts.
+> **Agent** — You’re set. You can ask me to find a market and check its price. For a draft, give me the market ticker, Yes or No, limit price and number of contracts.
 
 ### Install and connect
 
@@ -28,7 +28,7 @@ On a new install the agent connects public market data first. That is enough to 
 
 In the local tab, choose **Copy public key**. Choose **Open Kalshi API Keys**, sign in on Kalshi and register that public key with only **Read** selected. Stop if that choice is unavailable. Paste the resulting ID only in Kalcp’s masked field and choose **Verify and connect**. The assistant waits for the result.
 
-> **Agent** — The installed server verified read-only access and the drafting tool. This chat still has the old connection. Restart the client to load the new one.
+> **Agent** — The installed server verified read-only access and all five tools. This chat still has the old connection. Restart the client to load the new one.
 
 For an existing installation, say “Connect my Kalshi account.” Kalcp reuses working signed access. If the tab closes, ask the assistant to check setup on the same computer. No phone, private chat prompt or terminal step is needed.
 
@@ -78,7 +78,7 @@ The agent invokes the returned executable with `--bundle` and one action. A prep
 
 For deliberate signed rotation, use `--connect --replace` (or include `--replace` on both legacy key steps). The installer will not change an existing signed profile otherwise. A new profile also applies to other client registrations pointing to the same per-user installation. Check that scope with the user before a mode change.
 
-The helper returns JSON. Treat a nonzero exit as incomplete. `mode` is the saved selection, `verified` confirms the candidate server’s reported mode and discovery of exactly one read-only tool, and `registration` distinguishes confirmed CLI registration from pending settings. The agent must separately check the active client’s tools. Verification makes no market lookup or trade. Signed verification does contact Kalshi for permissions and limits.
+The helper returns JSON. Treat a nonzero exit as incomplete. `mode` is the saved selection, `verified` confirms the candidate server’s reported mode and the expected [read-only tools](../README.md#tool-reference) for that build, and `registration` distinguishes confirmed CLI registration from pending settings. The legacy value `verified: draft_buy_limit` remains for compatibility. The agent must separately check the active client’s tools. Verification makes no market lookup or trade. Signed verification does contact Kalshi for permissions and limits.
 
 ### Existing noninteractive integrations
 

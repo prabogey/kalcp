@@ -58,9 +58,9 @@ func (s *stubSource) Fees(ctx context.Context, id string) (kalshi.FeeSchedule, e
 func TestSingleFill(t *testing.T) {
 	s := &stubSource{}
 	got := New(s).Draft(t.Context(), order())
-	contains(t, got, Notice, "READY", sample.Red, "BUY YES LIMIT $0.16 each | increment $0.01 | 12 contracts",
-		"premium before fees $1.92", "Estimated fee $0.1129", "fee $0.12 and total $2.04",
-		"https://kalshi.com/events/demo-race", "2100-01-01T00:00:00Z", "Red team finishes first", "A tie resolves No", "Quote unavailable")
+	contains(t, got, Notice, "READY", sample.Red, "Buy YES limit", "12 contracts at $0.16 each", "increment $0.01",
+		"premium before fees $1.92", "Direct member | $0.1129 | $2.0329", "Whole cent | $0.12 | $2.04",
+		"https://kalshi.com/events/demo-race", "2100-01-01T00:00:00Z", "Red team finishes first", "A tie resolves No", "Market retrieved")
 	if s.markets != 1 || s.fees != 1 {
 		t.Fatal("expected one market and one fee lookup")
 	}
@@ -70,7 +70,12 @@ func TestCompareFirst(t *testing.T) {
 	s := &stubSource{}
 	a := order()
 	a.Tickers = append(a.Tickers, sample.Blue)
-	got := New(s).Draft(t.Context(), a)
+	r := New(s).Review(t.Context(), a)
+	if r.Status != "blocked" || r.Fee != nil || r.MaximumPremium != "" || len(r.Markets) != 2 ||
+		r.Markets[0].Ticker != sample.Red || r.Markets[1].Ticker != sample.Blue {
+		t.Fatalf("invalid comparison: %+v", r)
+	}
+	got := r.Markdown()
 	contains(t, got, "BLOCKED", "Choose one", sample.Red, sample.Blue, "Red team", "Blue team")
 	if s.markets != 2 || s.fees != 0 || strings.Contains(got, "premium") {
 		t.Fatal(got)
@@ -82,8 +87,8 @@ func TestNoAndTaperedGrid(t *testing.T) {
 	a.Side = "no"
 	a.Limit = "0.903"
 	got := New(sample.Source{}).Draft(t.Context(), a)
-	contains(t, got, "READY", "BUY NO LIMIT $0.903 each | increment $0.001", "premium before fees $10.836")
-	if strings.Contains(got, "BUY YES") {
+	contains(t, got, "READY", "Buy NO limit", "12 contracts at $0.903 each", "increment $0.001", "premium before fees $10.836")
+	if strings.Contains(got, "Buy YES") {
 		t.Fatal(got)
 	}
 }
@@ -109,7 +114,7 @@ func TestNoFeeGuarantee(t *testing.T) {
 	for _, c := range []string{"", "1.91", "1.92", "2.04", "999.00"} {
 		a := order()
 		a.Cap = &c
-		contains(t, New(sample.Source{}).Draft(t.Context(), a), "BLOCKED", "cap", "premium before fees $1.92", "Estimated fee $0.1129")
+		contains(t, New(sample.Source{}).Draft(t.Context(), a), "BLOCKED", "cap", "premium before fees $1.92", "Direct member | $0.1129")
 	}
 }
 
@@ -130,8 +135,12 @@ func TestInvalidInputs(t *testing.T) {
 		a := order()
 		change(&a)
 		s := &stubSource{}
-		got := New(s).Draft(t.Context(), a)
-		contains(t, got, "BLOCKED")
+		r := New(s).Review(t.Context(), a)
+		got := r.Markdown()
+		if r.Status != "blocked" || r.Reason == "" || r.Fee != nil || r.MaximumPremium != "" {
+			t.Fatal(r)
+		}
+		contains(t, got, "BLOCKED", r.Reason)
 		if strings.Contains(got, "premium") || s.fees != 0 || s.markets != 1 {
 			t.Fatal(a, got)
 		}
@@ -164,8 +173,12 @@ func TestUnverifiableMarket(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := &stubSource{change: edit}
-			got := New(s).Draft(t.Context(), order())
-			contains(t, got, "BLOCKED")
+			r := New(s).Review(t.Context(), order())
+			got := r.Markdown()
+			if r.Status != "blocked" || r.Reason == "" || r.Fee != nil || r.MaximumPremium != "" {
+				t.Fatal(r)
+			}
+			contains(t, got, "BLOCKED", r.Reason)
 			if s.fees != 0 || strings.Contains(got, "premium") {
 				t.Fatal(got)
 			}
@@ -176,7 +189,7 @@ func TestUnverifiableMarket(t *testing.T) {
 func TestErrors(t *testing.T) {
 	for err, reason := range map[error]string{
 		context.DeadlineExceeded: "timed out",
-		kalshi.ErrStale:          "Quote unavailable",
+		kalshi.ErrStale:          "stale or undated",
 		kalshi.ErrAuth:           "authentication failed",
 		kalshi.ErrLimited:        "rate limit",
 		errors.New("sensitive"):  "could not be verified",
@@ -196,11 +209,18 @@ func TestCloseDuringFeeLookup(t *testing.T) {
 	now := time.Date(2099, 12, 31, 23, 59, 59, 0, time.UTC)
 	d := New(&stubSource{afterFees: func() { now = now.Add(time.Second) }})
 	d.now = func() time.Time { return now }
-	contains(t, d.Draft(t.Context(), order()), "BLOCKED", "Verification expired")
+	r := d.Review(t.Context(), order())
+	if r.Status != "blocked" || r.Fee != nil || r.MaximumPremium != "" {
+		t.Fatal(r)
+	}
+	contains(t, r.Markdown(), "BLOCKED", "Verification expired", r.Reason)
 }
 
 func TestUnknownModel(t *testing.T) {
 	for _, fee := range []kalshi.FeeSchedule{{Model: "flat", Multiplier: "1"}, {Model: "quadratic", Multiplier: "0.5"}, {}} {
-		contains(t, estimate(fee, 1600, 12), "Fee unknown")
+		got := estimate(fee, 1600, 12)
+		if got.UnknownReason == "" || got.DirectFee != "" || got.CentFee != "" {
+			t.Fatalf("expected unknown fee, got %+v", got)
+		}
 	}
 }

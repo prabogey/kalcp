@@ -11,7 +11,6 @@ import (
 
 	"github.com/prabogey/kalcp/internal/kalshi"
 	"github.com/prabogey/kalcp/internal/mcpserver"
-	"github.com/prabogey/kalcp/internal/ticket"
 )
 
 func main() {
@@ -41,7 +40,7 @@ func main() {
 	if client.Signed() {
 		mode = mcpserver.Signed
 	}
-	server := mcpserver.New(mode, ticket.New(client).Draft)
+	server := mcpserver.New(mode, client)
 	if err := server.Run(ctx, mcpserver.Stdio()); err != nil && ctx.Err() == nil {
 		log.Fatal(err)
 	}

@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ticker"],
+  "properties": {
+    "ticker": {"type": "string", "pattern": "^[A-Z0-9][A-Z0-9._-]{0,127}$"}
+  }
+}

@@ -5,24 +5,13 @@ package main
 import (
 	"context"
 	"log"
-	"strings"
 
 	"github.com/prabogey/kalcp/internal/mcpserver"
 	"github.com/prabogey/kalcp/internal/sample"
-	"github.com/prabogey/kalcp/internal/ticket"
 )
 
 func main() {
-	d := ticket.New(sample.Source{})
-	s := mcpserver.New(mcpserver.Offline, func(ctx context.Context, req ticket.Request) string {
-		lines := strings.Split(d.Draft(ctx, req), "\n")
-		for i, line := range lines {
-			if strings.HasPrefix(line, "https://kalshi.com/events/") {
-				lines[i] = "Fictional event. No market link."
-			}
-		}
-		return "OFFLINE EXAMPLE\n" + strings.Join(lines, "\n")
-	})
+	s := mcpserver.New(mcpserver.Offline, sample.Source{})
 	if err := s.Run(context.Background(), mcpserver.Stdio()); err != nil {
 		log.Fatal(err)
 	}

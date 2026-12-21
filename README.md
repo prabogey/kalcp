@@ -1,8 +1,6 @@
 # Kalcp
 
-A local [Model Context Protocol](https://modelcontextprotocol.io/) server that turns an exact Kalshi binary contract, buy side, limit and quantity into a ticket you can check by hand.
-
-**Draft only. No order placed.** Kalcp has one read-only tool, `draft_buy_limit`. It checks the exchange's price grid, calculates the maximum premium and explains fee uncertainty. You decide whether to enter anything on Kalshi.
+Find a Kalshi market, check the price and read its settlement rules from a local [Model Context Protocol](https://modelcontextprotocol.io/) client. Kalcp also prepares buy-limit tickets for manual review. **All five tools are read-only. Kalcp cannot place orders.**
 
 [Supported computers](docs/distribution.md) · [Installation](docs/installation.md) · [Try the demo](#try-the-demo) · [Tool reference](#tool-reference) · [Authentication](docs/authentication.md) · [Contributing](CONTRIBUTING.md)
 
@@ -12,11 +10,11 @@ Ask an assistant that can run commands on the computer where you use Codex or Cl
 
 > Install Kalcp from https://github.com/prabogey/kalcp
 
-**Agents should follow [AGENTS.md](AGENTS.md).** On Apple silicon Macs, your assistant downloads the latest verified [canary release](docs/releases.md), registers Kalcp and checks its one drafting tool. Review host approvals in chat. You need no Go compiler, checkout or configuration edits.
+**Agents should follow [AGENTS.md](AGENTS.md).** On Apple silicon Macs, your assistant downloads the latest verified [canary release](docs/releases.md), registers Kalcp and checks all five read-only tools. Review host approvals in chat. You need no Go compiler, checkout or configuration edits.
 
-**Stay public** to draft tickets without signing in. A new default installation starts here. A repeat install keeps your existing access.
+**Stay public** to search, read snapshots and draft tickets without signing in. A new default installation starts here. A repeat install keeps your existing access.
 
-**Connect Kalshi** to use your account’s read allowance. You can also ask for both steps at once.
+**Connect Kalshi** to request timestamped ticker updates and use your account’s read allowance. You can also ask for both steps at once.
 
 > Install Kalcp from https://github.com/prabogey/kalcp and connect my Kalshi account.
 
@@ -33,9 +31,17 @@ commit, or say “Roll Kalcp back offline.” Updates reuse your client registra
 and access mode. A new session may be needed to load the installed version.
 See [release selection and rollback](docs/releases.md).
 
+### Look up a market
+
+> Use Kalcp to find the Red vs Blue relay. Show me the price for Red to win, when you checked it and what happens in a tie.
+
+The assistant can search and read quotes without an order size or limit. If several contracts fit, compare the event, outcome, closing time and exact ticker. For a deeper look, ask how many contracts are available at the best prices.
+
+Public quotes are snapshots. **Retrieved** tells you when Kalcp read the response. The exchange may have cached prices for several seconds. With signed access, ask for a live quote to wait for one timestamped ticker update. A quiet market can time out. You can still request a snapshot separately.
+
 ### Draft a ticket
 
-Replace the placeholder with an exact market ticker from Kalshi or your existing connector.
+Replace the placeholder with an exact market ticker from the search results.
 
 > Use Kalcp to draft a buy limit for 12 Yes contracts on [market ticker] at $0.16 each. Show the rules, maximum premium and fee assumptions.
 
@@ -52,24 +58,25 @@ The [recorded example](docs/transcript.txt) uses fictional markets and needs no 
 | Buy 12 Yes at $0.16 on the Red team | $1.92 | **Ready for manual review** |
 | Buy 12 Yes at $0.425 on rain, with $5.10 all-in | $5.10 | **Blocked** because the premium uses the entire cap and fees are unknown |
 
-### What a blocked draft looks like
-
-```text
-OFFLINE EXAMPLE
-Draft only. No order placed.
-BLOCKED — Cannot guarantee all-in cap $5.10. No verified fee ceiling across partial fills and future fee changes.
-BUY YES LIMIT $0.425 each | increment $0.005 | 12 contracts
-Maximum premium before fees $5.10
-Fee unknown — could not verify event or series fees.
-```
-
-The full response also shows the exact ticker, outcome, rules, status, close time, price bands and quote availability. All examples in the current tree are synthetic.
+A blocked draft explains what prevented verification. Check the exact ticker, status, closing time, price increments and complete rules before entering anything manually.
 
 For existing manual installations and other clients, see [client compatibility](docs/setup.md).
 
 ## Tool reference
 
-The client calls `draft_buy_limit` with a JSON object. These identifiers work in the offline example.
+Each tool returns readable Markdown and structured fields. These examples use fictional contracts from the offline server.
+
+| Tool | Example arguments | What to look for |
+| --- | --- | --- |
+| `search_markets` | `{"query":"Red vs Blue","limit":5}` | Candidate tickers and outcomes. Narrow broad searches with `series_ticker`. A partial search can miss matches. |
+| `get_market` | `{"ticker":"DEMO-RACE-RED"}` | Rules, trading window, status and price bands. |
+| `get_quote` | `{"ticker":"DEMO-RACE-RED"}` | Bid, ask and last trade. Add `"live":true` for a signed ticker update on a connected server. |
+| `get_orderbook` | `{"ticker":"DEMO-RACE-RED","depth":3}` | Price levels and available sizes on both sides. |
+| `draft_buy_limit` | See below | Explicit buy terms, maximum premium, fee assumptions and any blocking reason. |
+
+An ask is an offered price. The last trade can differ. Price-implied percentages and American odds express the price before fees and assume a binary payout. Read the rules for ties and other special settlements. Quotes and displayed quantities can change before a trade.
+
+### Draft arguments
 
 ```json
 {
@@ -88,18 +95,18 @@ The client calls `draft_buy_limit` with a JSON object. These identifiers work in
 | `quantity` | Integer | 1 through 1,000,000 whole contracts. The upper bound is a local arithmetic safeguard. |
 | `all_in_cap` | Optional string | Nonnegative dollar cap including fees. Preserve it on every call when specified. |
 
-Use decimal strings with a leading digit and up to four decimal places for money. Do not pass market status, quotes, URLs or credentials. Kalcp only checks supplied candidates. Comparison needs only `tickers`. After the user chooses, send a new request with one ticker and the explicit terms.
+Use decimal strings with a leading digit and up to four decimal places for money. Do not pass market status, quotes, URLs or credentials. The draft tool checks only supplied candidates. Comparison needs only `tickers`. After the user chooses, send a new request with one ticker and the explicit terms.
 
-**Ready** means the uncapped ticket passed the available checks for manual review. It says nothing about funds, eligibility or execution. **Every hard cap currently blocks.** A single-fill estimate cannot guarantee the total across partial fills, fee changes and account-specific charges. Quotes are unavailable because the market response does not establish quote age. See [validation and fees](docs/validation.md) for the exact rules.
+**Ready** means the uncapped ticket passed the available checks for manual review. It says nothing about funds, eligibility or execution. **Every hard cap currently blocks.** A single-fill estimate cannot guarantee the total across partial fills, fee changes and account-specific charges. See [validation and fees](docs/validation.md) for the exact rules.
 
 ## Troubleshooting
 
 | Symptom | What to check |
 | --- | --- |
 | The binary appears to wait | It reads JSON-RPC on stdin. Start it through the MCP client or use the demo script. |
-| The tool is missing | Ask your agent to check Kalcp registration and reload the client. A new chat may be needed. |
+| Tools are missing | Ask your agent to check Kalcp registration and reload the client. A new chat may be needed. |
 | Invalid limit | Compare the exact decimal with the returned price bands. Ask for a new limit if necessary. |
-| Stale market or timeout | Check connectivity and the system clock. Request a fresh draft. |
+| Stale market or timeout | Check connectivity and the system clock. Retry the read or request a fresh draft. |
 | Authentication or rate-limit error | See the [account troubleshooting steps](docs/authentication.md#troubleshooting). |
 
 ## Development and licensing

@@ -8,9 +8,11 @@ Use a local branch and keep changes focused. Start with the [offline example](RE
 | --- | --- |
 | [main.go](main.go) | Parse flags, initialize the client and run the stdio server. |
 | [cmd/setup](cmd/setup) | Build, verify and register a per-user installation. The optional desktop tab lives in `cmd/setup/desktop`. |
-| [internal/kalshi](internal/kalshi) | Authenticate, pace allowed GETs, verify response identity and read fee metadata. |
+| [internal/kalshi](internal/kalshi) | Authenticate, pace REST reads and signed ticker connections, and verify response identity. |
+| [internal/marketdata](internal/marketdata) | Search, resolve contracts and format price and depth data independently of drafts. |
+| [internal/present](internal/present) | Escape untrusted text for Markdown. |
 | [internal/ticket](internal/ticket) | Resolve candidates, validate price bands, calculate premiums and fees and format drafts. |
-| [internal/mcpserver](internal/mcpserver) | Expose the read-only tool and validate its schema. |
+| [internal/mcpserver](internal/mcpserver) | Register the read-only tools, validate schemas and return Markdown and structured data. |
 | [internal/sample](internal/sample) and [examples/offline](examples/offline) | Supply fictional markets and a separate demo executable. |
 | [scripts](scripts) | Prepare a temporary setup bundle, exercise the MCP protocol and collect license notices. |
 
@@ -51,7 +53,7 @@ For clients that use `mcpServers`, replace the path below with the absolute path
 }
 ```
 
-Restart your client and confirm it lists `draft_buy_limit`. Try this prompt.
+Restart your client and confirm it lists the [five read-only tools](README.md#tool-reference). Try this prompt.
 
 > Use kalcp-demo to draft a buy limit on DEMO-FAIR-RAIN. Buy 12 Yes at $0.425 per contract. My all-in cap is $5.10. Show the full result.
 
@@ -104,10 +106,10 @@ Pass a job name to run one check, for example `bash scripts/ci.sh lint`.
 | `vuln` | Go downloads the pinned govulncheck tool and checks for calls to known vulnerable functions using the public Go vulnerability database. |
 | `coverage` | Runs the Go suite, including the MCP contract test, and writes `coverage.out`. CI reports per-package and overall statement coverage without a threshold. |
 
-`TestToolContract` checks the tool name, read-only annotation and input schema
+`TestToolContract` checks the tool names, read-only annotations and input schemas
 returned by `tools/list` in offline, public and signed modes using fictional
 data. For an intentional schema change, review the client impact and update
-the [expected schema](internal/mcpserver/testdata/draft_buy_limit.schema.json).
+the relevant fixtures, including the [draft schema](internal/mcpserver/testdata/draft_buy_limit.schema.json).
 Changes to argument descriptions alone require no fixture update.
 
 ## Licenses and review

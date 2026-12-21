@@ -11,14 +11,13 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/prabogey/kalcp/internal/sample"
-	"github.com/prabogey/kalcp/internal/ticket"
 )
 
 func TestMalformedSetupRedaction(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	server, client := mcp.NewInMemoryTransports()
-	session, err := New(Public, ticket.New(sample.Source{}).Draft).Connect(ctx, safeTransport{server}, nil)
+	session, err := New(Public, sample.Source{}).Connect(ctx, safeTransport{server}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
