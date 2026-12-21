@@ -4,7 +4,6 @@ package ticket
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -41,46 +40,41 @@ type Drafter struct {
 // New binds a drafter to its market data source.
 func New(source Source) *Drafter { return &Drafter{source: source, now: time.Now} }
 
-func blocked(reason string) string { return Notice + "\nBLOCKED — " + reason }
-
 func active(m kalshi.Market, now time.Time) bool {
 	return m.Status == "active" && m.Result == "" && !now.Before(m.Open) && now.Before(m.Close)
 }
 
 // resolve never selects a winner from several plausible outcomes.
-func (d *Drafter) resolve(ctx context.Context, tickers []string) (kalshi.Market, string) {
+func (d *Drafter) resolve(ctx context.Context, tickers []string) ([]kalshi.Market, string) {
 	if len(tickers) < 1 || len(tickers) > MaxCandidates {
-		return kalshi.Market{}, "Supply one exact market ticker or 2–3 candidates to compare."
+		return nil, "Supply one exact market ticker or 2–3 candidates to compare."
 	}
 	seen := map[string]bool{}
 	for _, id := range tickers {
 		if !kalshi.ValidTicker(id) || seen[id] {
-			return kalshi.Market{}, "Supply distinct exact market tickers."
+			return nil, "Supply distinct exact market tickers."
 		}
 		seen[id] = true
 	}
-	var choices []string
+	var choices []kalshi.Market
 	for _, id := range tickers {
 		m, err := d.source.Market(ctx, id)
 		if err != nil {
-			return kalshi.Market{}, lookupFailure(id, err)
+			return nil, lookupFailure(id, err)
 		}
 		if !m.Matches(id) {
-			return kalshi.Market{}, id + " market identity mismatch."
+			return nil, id + " market identity mismatch."
 		}
 		if m.Kind != "binary" || dollars(m.Notional) != unit || m.Bounds != "default" {
-			return kalshi.Market{}, id + " is not a supported $1 binary market."
+			return nil, id + " is not a supported $1 binary market."
 		}
 		if strings.TrimSpace(m.Rules) == "" || m.Open.IsZero() || !m.Close.After(m.Open) ||
 			(strings.TrimSpace(m.Yes) == "" && strings.TrimSpace(m.Title) == "") {
-			return kalshi.Market{}, id + " has incomplete market metadata."
+			return nil, id + " has incomplete market metadata."
 		}
-		if len(tickers) == 1 {
-			return m, ""
-		}
-		choices = append(choices, describe(m))
+		choices = append(choices, m)
 	}
-	return kalshi.Market{}, "Which contract do you mean? Choose one exact ticker.\n" + strings.Join(choices, "\n\n")
+	return choices, ""
 }
 
 func lookupFailure(id string, err error) string {
@@ -90,7 +84,7 @@ func lookupFailure(id string, err error) string {
 	case errors.Is(err, kalshi.ErrLimited):
 		return kalshi.ErrLimited.Error() + "."
 	case errors.Is(err, kalshi.ErrStale):
-		return id + " market snapshot stale or undated. Quote unavailable."
+		return id + " market snapshot stale or undated. Recheck the market."
 	case errors.Is(err, context.DeadlineExceeded):
 		return id + " market lookup timed out."
 	default:
@@ -98,47 +92,59 @@ func lookupFailure(id string, err error) string {
 	}
 }
 
-// Draft rechecks the trading window after fee reads and never uses quotes as limits.
+// Draft preserves the text-only interface for existing callers.
 func (d *Drafter) Draft(ctx context.Context, a Request) string {
+	return d.Review(ctx, a).Markdown()
+}
+
+// Review rechecks the trading window after fee reads and never uses quotes as limits.
+func (d *Drafter) Review(ctx context.Context, a Request) Result {
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
-	m, problem := d.resolve(ctx, a.Tickers)
+	r := initialResult(a)
+	markets, problem := d.resolve(ctx, a.Tickers)
 	if problem != "" {
-		return blocked(problem)
+		return r.blocked(problem)
 	}
-
-	checked := d.now()
-	details := fmt.Sprintf("\n%s\nMarket retrieved %s. Quote unavailable — no quote timestamp.", describe(m), checked.UTC().Format(time.RFC3339))
-	if !active(m, checked) {
-		return blocked("Market is outside its trading window or not active." + details)
+	r.RetrievedAt = d.now().UTC()
+	for _, m := range markets {
+		r.Markets = append(r.Markets, contract(m))
 	}
-	if (a.Side != "yes" && a.Side != "no") || a.Limit == "" || a.Quantity < 1 || a.Quantity > MaxQuantity {
-		return blocked("Specify yes or no, a dollar limit and 1–1000000 whole contracts." + details)
+	if len(markets) != 1 {
+		return r.blocked("Which contract do you mean? Choose one exact ticker.")
+	}
+	m := markets[0]
+	if !active(m, r.RetrievedAt) {
+		return r.blocked("Market is outside its trading window or not active.")
+	}
+	if r.Side == "" || a.Limit == "" || a.Quantity < 1 || a.Quantity > MaxQuantity {
+		return r.blocked("Specify yes or no, a dollar limit and 1–1000000 whole contracts.")
 	}
 	p := dollars(a.Limit)
 	step := tick(m, p, a.Side)
 	if step == 0 {
-		return blocked("Invalid limit or unverified price grid. Choose an allowed limit strictly between $0 and $1." + details)
+		return r.blocked("Invalid limit or unverified price grid. Choose an allowed limit strictly between $0 and $1.")
 	}
 
 	premium := a.Quantity * p
 	schedule, err := d.source.Fees(ctx, m.Event)
 	if ctx.Err() != nil || !active(m, d.now()) {
-		return blocked("Verification expired. Recheck the market." + details)
+		return r.blocked("Verification expired. Recheck the market.")
 	}
-	fee := "Fee unknown — could not verify event or series fees."
-	if err == nil {
-		fee = estimate(schedule, p, a.Quantity)
+	r.Increment, r.MaximumPremium = amount(step), amount(premium)
+	if err != nil {
+		r.Fee = &Fee{UnknownReason: "Could not verify event or series fees."}
+	} else {
+		r.Fee = estimate(schedule, p, a.Quantity)
 	}
-	ticket := fmt.Sprintf("\nBUY %s LIMIT %s each | increment %s | %d contracts\nMaximum premium before fees %s\n%s\n%s",
-		strings.ToUpper(a.Side), money(p), money(step), a.Quantity, money(premium), fee, details)
 	if errors.Is(err, kalshi.ErrAuth) || errors.Is(err, kalshi.ErrLimited) {
-		return blocked(lookupFailure(m.Ticker, err) + ticket)
+		return r.blocked(lookupFailure(m.Ticker, err))
 	}
 	if a.Cap != nil {
-		return blocked(capReason(*a.Cap, premium) + ticket)
+		return r.blocked(capReason(*a.Cap, premium))
 	}
-	return Notice + "\nREADY for manual review" + ticket
+	r.Status = "ready"
+	return r
 }
 
 func capReason(cap string, premium int64) string {
@@ -147,8 +153,8 @@ func capReason(cap string, premium int64) string {
 	case budget < 0:
 		return "Invalid all-in cap. Provide a nonnegative dollar amount."
 	case budget < premium:
-		return "Maximum premium exceeds all-in cap " + money(budget) + "."
+		return "Maximum premium exceeds all-in cap $" + amount(budget) + "."
 	default:
-		return "Cannot guarantee all-in cap " + money(budget) + ". No verified fee ceiling across partial fills and future fee changes."
+		return "Cannot guarantee all-in cap $" + amount(budget) + ". No verified fee ceiling across partial fills and future fee changes."
 	}
 }
