@@ -25,6 +25,9 @@ func codexProject(t *testing.T) (string, string) {
 
 func TestCodexHiddenEntry(t *testing.T) {
 	local, _ := codexProject(t)
+	if err := checkCodexProject(); err != nil {
+		t.Fatalf("empty project settings directory should be allowed: %v", err)
+	}
 	if err := os.Mkdir("subdir", 0700); err != nil {
 		t.Fatal(err)
 	}

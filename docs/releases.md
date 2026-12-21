@@ -5,7 +5,7 @@
 pushes to main or version tags on a native Apple silicon runner. Only a successful
 push build can reach the separate job with permission to publish.
 
-- Each successful main push gets a numbered canary prerelease such as `v0.4`.
+- By default, a successful main build publishes a numbered canary such as `v0.4`.
 - A maintainer can push a `vMAJOR.MINOR.PATCH` tag at the intended commit for a
   stable release. Other tag formats cannot publish.
 - The two assets are `manifest.json` and `kalcp-darwin-arm64.tar.gz`. The archive
@@ -20,6 +20,19 @@ enabled. Never overwrite a published asset or move a tag. If an upload fails,
 inspect the draft and remove only that unpublished draft before retrying the
 job. Publish corrections from a new commit or version. There is no mutable
 channel file to update after publishing.
+
+## Skip a canary
+
+For test or documentation changes, put `[skip canary]` in the PR title
+and keep it in the merge or squash commit message. For a rebase or a
+multi-commit push, put the marker in the last commit reaching `main`.
+The workflow reads that commit's message. A PR description alone has no effect.
+
+The required Apple silicon check still runs before merge. On the marked
+push, GitHub shows the release jobs as skipped. No Mac is assigned, no
+archive is built and the canary version stays unchanged. Regular CI still
+runs. The next unmarked push builds normally, and stable version tags
+always run the release checks.
 
 ## Runner availability
 

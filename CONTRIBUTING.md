@@ -14,6 +14,7 @@ Use a local branch and keep changes focused. Start with the [offline example](RE
 | [internal/ticket](internal/ticket) | Resolve candidates, validate price bands, calculate premiums and fees and format drafts. |
 | [internal/mcpserver](internal/mcpserver) | Register the read-only tools, validate schemas and return Markdown and structured data. |
 | [internal/sample](internal/sample) and [examples/offline](examples/offline) | Supply fictional markets and a separate demo executable. |
+| [tests](tests) | Go suites and fixtures under `_go`, the Go test runner and Python release tests. |
 | [scripts](scripts) | Prepare a temporary setup bundle, exercise the MCP protocol and collect license notices. |
 
 Keep credential handling outside MCP. Preserve explicit terms, reject unverifiable contracts and keep all order execution outside this project. A change to tick sizes, fee handling or allowed endpoints should include a regression test and a corresponding update to [validation](docs/validation.md) or [authentication](docs/authentication.md).
@@ -64,26 +65,42 @@ To test ambiguity, compare `DEMO-RACE-RED` and `DEMO-RACE-BLUE`. The tool should
 Use Go 1.25 or newer and Python 3.9 or newer. Run from the repository root. The race detector needs a supported platform with cgo and a C compiler.
 
 ```sh
-go fmt ./...
-go mod tidy
+gofmt -w cmd internal examples main.go tests
+go run ./tests go mod tidy -diff
 go mod verify
 go test ./...
-go vet ./...
+go vet ./tests
+go run ./tests go vet ./...
 go test -race ./...
 go build -o ./kalcp .
 python3 scripts/demo.py
 python3 scripts/notices.py --check
-python3 -m unittest discover -s scripts
+PYTHONPATH=scripts python3 -m unittest discover -s tests
 ```
+
+### Where tests live
+
+Mirror the package path under [tests/_go](tests/_go), including its `testdata`.
+For example, put tests for `internal/ticket` in `tests/_go/internal/ticket`.
+Go ignores directories starting with an underscore during package discovery.
+The [runner](tests/main.go) copies sources, fixtures and tests into a temporary
+module so tests can use private names and package-relative paths. It removes
+the copy when the command exits.
+
+`go test ./...` runs the suite through `tests/TestPackages`. To select a
+package or test, pass the full command to the runner from the repository root.
+For example, use `go run ./tests go test -run TestToolContract ./internal/mcpserver`.
+Use `bash scripts/ci.sh coverage` for per-package coverage. Give output files
+absolute paths if you want to keep them after the temporary module is removed.
 
 The setup tests use disposable signing keys, fixture HTTP responses, simulated client CLIs and a real MCP subprocess. Leave the client integration flags unset for offline development. After changing the release pin in either preparation script, verify all six platform checksums against [official Go downloads](https://go.dev/dl/). If you have the corresponding CLIs on your PATH, you can also test registration in temporary client configurations.
 
 ```sh
-KALCP_TEST_CODEX=1 go test -count=1 ./cmd/setup -run TestCodex
-KALCP_TEST_CLAUDE=1 go test -count=1 ./cmd/setup -run TestClaudeRegistration
+KALCP_TEST_CODEX=1 go run ./tests go test -count=1 ./cmd/setup -run TestCodex
+KALCP_TEST_CLAUDE=1 go run ./tests go test -count=1 ./cmd/setup -run TestClaudeRegistration
 ```
 
-The setup suite binds ephemeral IPv4 loopback sockets. For an optional browser trial on a computer with Chrome, Node, `playwright-core` available to Node and Codex, run `KALCP_TEST_BROWSER=1 KALCP_TEST_CODEX=1 go test -count=1 ./cmd/setup -run TestDesktopBrowser`. The test uses an isolated headless browser in place of the system opener, an in-memory clipboard, disposable Codex settings and an installed test executable with a fixture HTTP transport. It never follows the Kalshi link. These tools are for development only. Check the default browser opener, OS file protections and client reload separately on each desktop. Keep real sign-in out of automated tests.
+The setup suite binds ephemeral IPv4 loopback sockets. For an optional browser trial on a computer with Chrome, Node, `playwright-core` available to Node and Codex, run `KALCP_TEST_BROWSER=1 KALCP_TEST_CODEX=1 go run ./tests go test -count=1 ./cmd/setup -run TestDesktopBrowser`. The test uses an isolated headless browser in place of the system opener, an in-memory clipboard, disposable Codex settings and an installed test executable with a fixture HTTP transport. It never follows the Kalshi link. These tools are for development only. Check the default browser opener, OS file protections and client reload separately on each desktop. Keep real sign-in out of automated tests.
 
 After an intentional protocol or output change, regenerate the synthetic transcript with `python3 scripts/demo.py --jsonrpc > docs/transcript.txt` and review the changes. Retrieval timestamps vary.
 
@@ -101,7 +118,7 @@ Pass a job name to run one check, for example `bash scripts/ci.sh lint`.
 
 | Job | What it checks |
 | --- | --- |
-| `lint` | [Go lint rules](.golangci.yml), package boundaries and import groups. Run `golangci-lint fmt ./...` to fix imports. |
+| `lint` | [Go lint rules](.golangci.yml), package boundaries and import groups. Run `golangci-lint fmt ./... ./tests/_go` to fix imports. |
 | `secrets` | Gitleaks scans the available history of HEAD and staged changes with redaction. CI fetches full history. |
 | `vuln` | Go downloads the pinned govulncheck tool and checks for calls to known vulnerable functions using the public Go vulnerability database. |
 | `coverage` | Runs the Go suite, including the MCP contract test, and writes `coverage.out`. CI reports per-package and overall statement coverage without a threshold. |
@@ -109,7 +126,7 @@ Pass a job name to run one check, for example `bash scripts/ci.sh lint`.
 `TestToolContract` checks the tool names, read-only annotations and input schemas
 returned by `tools/list` in offline, public and signed modes using fictional
 data. For an intentional schema change, review the client impact and update
-the relevant fixtures, including the [draft schema](internal/mcpserver/testdata/draft_buy_limit.schema.json).
+the relevant fixtures, including the [draft schema](tests/_go/internal/mcpserver/testdata/draft_buy_limit.schema.json).
 Changes to argument descriptions alone require no fixture update.
 
 ## Licenses and review
@@ -123,3 +140,8 @@ The [release workflow](docs/releases.md#versioning-and-notes) uses the PR
 title if the section is empty. Before merging a deliberate major change,
 add the `release:major` label and explain migration steps. Ordinary merges
 advance the minor number automatically.
+
+For a maintenance PR that needs no new Apple silicon build, add
+`[skip canary]` to the PR title and keep it in the final merge commit message.
+The [skip instructions](docs/releases.md#skip-a-canary) also cover rebases
+and multi-commit pushes.
