@@ -39,3 +39,11 @@ Only the user interacts with the setup tab and [Kalshi API Keys](https://kalshi.
 - To abandon a request use Cancel in the tab or, once it closes, `--bundle --cancel`. If the pending record is damaged, confirm the original computer and ask before `--cancel --start-over`, which can move an unrecognized record to a private backup. Register the new key and revoke any abandoned registration on Kalshi. See [recovery](docs/installation.md#recovery).
 
 Remove only your disposable build files after the helper exits. The installed server runs independently.
+
+## Draft a buy limit through chat
+
+Use `draft_buy_limit` for manual review only. Compare ambiguous contracts first. Before drafting, get the user's exact ticker, side, valid limit and whole quantity. Ask for missing terms. A quote alone never authorizes a limit.
+
+- For a new request like “$10 worth” or “a $10 order”, use $10 for premium and omit `all_in_cap`. Say fees are extra without asking a fee question. Once the user supplies or confirms a limit, divide the budget by that price in integer $0.0001 units. Propose the whole quotient, show the premium and remainder, then wait for confirmation. If one contract costs too much, explain and stop.
+- For “$10 including fees” or “never spend more than $10 total”, preserve `"all_in_cap":"10.00"` on every revision, including price changes. Account for fees in proposals. Keep explicit quantities and caps unchanged. Explain conflicts and ask before changing terms.
+- Report the returned status and reason, terms, premium, estimated fees and total separately. If fees are unavailable, label both fees and total unknown. Never drop a cap to clear a block. See [budget examples](docs/validation.md#dollar-budgets).

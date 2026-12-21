@@ -44,7 +44,7 @@ func (r Result) Markdown() string {
 
 func (f Fee) write(b *strings.Builder) {
 	if f.UnknownReason != "" {
-		fmt.Fprintf(b, "\n\n**Fee unknown** — %s", f.UnknownReason)
+		fmt.Fprintf(b, "\n\n**Fee unknown · Total unknown** — %s", f.UnknownReason)
 		return
 	}
 	b.WriteString("\n\n| Balance precision | Estimated fee | Estimated total |\n| --- | ---: | ---: |")

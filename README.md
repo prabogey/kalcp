@@ -45,6 +45,8 @@ Replace the placeholder with an exact market ticker from the search results.
 
 > Use Kalcp to draft a buy limit for 12 Yes contracts on [market ticker] at $0.16 each. Show the rules, maximum premium and fee assumptions.
 
+You can also ask for “$10 worth” or “a $10 order”. That budgets $10 for contracts, with fees extra. At a 50¢ limit, the assistant will propose 20 contracts and wait for you to confirm. Say “$10 including fees” to set a hard cap on the total. See [dollar budget examples](docs/validation.md#dollar-budgets).
+
 Check the outcome, limit, quantity, close time and fees on Kalshi. The event link opens Kalshi without pre-filling an order. Kalcp has no order, balance, position or alert tools. Your existing connector stays separate.
 
 ## Try the demo
@@ -93,7 +95,7 @@ An ask is an offered price. The last trade can differ. Price-implied percentages
 | `side` | String | Explicit `yes` or `no` for a draft. |
 | `limit` | String | Dollar price of the chosen side, strictly between 0 and 1, on the market grid. |
 | `quantity` | Integer | 1 through 1,000,000 whole contracts. The upper bound is a local arithmetic safeguard. |
-| `all_in_cap` | Optional string | Nonnegative dollar cap including fees. Preserve it on every call when specified. |
+| `all_in_cap` | Optional string | Explicit nonnegative dollar ceiling including fees. Preserve it on every revision. Omit for ordinary premium budgets. |
 
 Use decimal strings with a leading digit and up to four decimal places for money. Do not pass market status, quotes, URLs or credentials. The draft tool checks only supplied candidates. Comparison needs only `tickers`. After the user chooses, send a new request with one ticker and the explicit terms.
 

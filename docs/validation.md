@@ -28,6 +28,56 @@ Kalshi batches changes roughly once per second. A quiet market may produce no up
 
 For a ticker result, `exchange_updated_at` comes from the message’s `ts_ms` field and `retrieved_at` records local receipt. Kalcp rejects missing timestamps, future updates and updates older than five seconds. It derives NO prices from the opposite YES prices in that same update using the $1 complement. Neither REST prices nor a prior ticker message fill gaps. An update can already be out of date when you read it.
 
+## Dollar budgets
+
+The assistant sizes proposals in chat. Kalcp receives only the confirmed terms. Ask for the exact ticker, side and limit if missing. Check the price grid before sizing. A quote alone never authorizes a limit. Keep an explicit whole quantity such as “20 YES at 50¢” unchanged.
+
+These examples use the fictional `DEMO-FAIR-RAIN` contract with a one-cent grid and a quadratic fee multiplier of 1. The [test fixture](../tests/_go/internal/mcpserver/budget_test.go) supplies this schedule. The regular offline demo keeps its half-cent grid and unavailable fees. When fees are unavailable, both fees and total are unknown.
+
+### Premium before fees
+
+> **User** — Buy $10 worth of YES on DEMO-FAIR-RAIN.
+>
+> **Assistant** — What limit per YES contract should I use?
+>
+> **User** — 50¢.
+>
+> **Assistant** — That buys up to 20 YES at 50¢ each, for $10.00 in premium. Fees are extra. Should I draft those terms?
+>
+> **User** — Yes.
+
+For a new “$10 worth” request or “a $10 order”, omit `all_in_cap` without asking about fees. Only after confirmation, call `draft_buy_limit` with these arguments.
+
+```json
+{"tickers":["DEMO-FAIR-RAIN"],"side":"yes","limit":"0.50","quantity":20}
+```
+
+**Ready for manual review.** With one taker fill at the limit, $10.00 maximum premium plus $0.35 estimated fees gives a $10.35 estimated total. No order was placed.
+
+Divide the budget by the chosen-side limit in integer $0.0001 units. The quotient is the proposed whole quantity. The remainder is unallocated premium. For **$10 at 53¢**, propose 18 YES for $9.54 with $0.46 unallocated. After confirmation, send the revised terms.
+
+```json
+{"tickers":["DEMO-FAIR-RAIN"],"side":"yes","limit":"0.53","quantity":18}
+```
+
+For **49¢ at a 50¢ limit**, explain that even one contract costs more than the budget and stop without calling the draft tool.
+
+### Explicit total including fees
+
+“$10 including fees” and “never spend more than $10 total” both set a hard cap. Account for fees when proposing a quantity. At 50¢ the 20-contract estimate exceeds $10. Under this fixture's schedule, propose 19 YES and explain that even the lower estimate cannot guarantee the cap. After confirmation, send the cap with the terms.
+
+```json
+{"tickers":["DEMO-FAIR-RAIN"],"side":"yes","limit":"0.50","quantity":19,"all_in_cap":"10.00"}
+```
+
+**Blocked.** The whole-cent estimate is $9.50 maximum premium plus $0.34 fees, or $9.84 total. Kalcp cannot guarantee the cap across partial fills and fee changes. No order was placed.
+
+“Change only the limit to 49¢” retains the confirmed quantity and cap. If terms conflict, explain why and ask before changing them. Never remove a cap to clear a block.
+
+```json
+{"tickers":["DEMO-FAIR-RAIN"],"side":"yes","limit":"0.49","quantity":19,"all_in_cap":"10.00"}
+```
+
 ## Single-fill fee example
 
 A complete event override takes precedence over the parent series. Partial overrides and unavailable or mismatched metadata leave the fee unknown. The estimate supports `quadratic` and `quadratic_with_maker_fees` with multiplier 1, assuming a single taker fill at the entered price. Other schedules are unsupported. Authentication and throttling failures block the draft even during fee lookup.
