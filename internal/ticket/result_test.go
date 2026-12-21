@@ -73,3 +73,22 @@ func TestReviewUntrustedMarketText(t *testing.T) {
 		}
 	}
 }
+
+func TestOffGridRequestedTerms(t *testing.T) {
+	a := order()
+	cap := "3.0000"
+	a.Cap, a.Limit = &cap, "0.1650"
+	s := &stubSource{}
+	r := New(s).Review(t.Context(), a)
+	if r.Status != "blocked" || r.Limit != a.Limit || r.Cap != cap || r.Side != a.Side || r.Quantity != a.Quantity ||
+		r.Increment != "" || r.MaximumPremium != "" || r.Fee != nil || s.fees != 0 {
+		t.Fatalf("unexpected off-grid review: %+v", r)
+	}
+	md := r.Markdown()
+	contains(t, md, "BLOCKED", "Invalid limit", "**Requested terms** Buy YES · 12 contracts · Limit $0.1650 each", "**All-in cap** $3.0000")
+	for _, unwanted := range []string{"premium", "Estimated fee", "Fee unknown", "Price increment", "READY"} {
+		if strings.Contains(md, unwanted) {
+			t.Fatalf("unexpected %q in %s", unwanted, md)
+		}
+	}
+}

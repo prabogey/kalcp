@@ -52,7 +52,10 @@ func contract(m kalshi.Market) Market {
 
 // Fail closed. Retain recognizable user terms, never echo arbitrary input on errors.
 func initialResult(a Request) Result {
-	r := Result{Notice: Notice, Status: "blocked", Quantity: a.Quantity}
+	r := Result{Notice: Notice, Status: "blocked"}
+	if a.Quantity >= 1 && a.Quantity <= MaxQuantity {
+		r.Quantity = a.Quantity
+	}
 	if a.Side == "yes" || a.Side == "no" {
 		r.Side = a.Side
 	}

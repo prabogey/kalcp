@@ -29,6 +29,9 @@ func (r Result) Markdown() string {
 		if r.Fee != nil {
 			r.Fee.write(&b)
 		}
+	} else if r.Side != "" && r.Limit != "" && r.Quantity > 0 {
+		fmt.Fprintf(&b, "\n\n**Requested terms** Buy %s · %d contracts · Limit $%s each",
+			strings.ToUpper(r.Side), r.Quantity, r.Limit)
 	}
 	for _, m := range r.Markets {
 		m.write(&b)

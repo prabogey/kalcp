@@ -117,7 +117,7 @@ func (d *Drafter) Review(ctx context.Context, a Request) Result {
 	if !active(m, r.RetrievedAt) {
 		return r.blocked("Market is outside its trading window or not active.")
 	}
-	if r.Side == "" || a.Limit == "" || a.Quantity < 1 || a.Quantity > MaxQuantity {
+	if r.Side == "" || a.Limit == "" || r.Quantity == 0 {
 		return r.blocked("Specify yes or no, a dollar limit and 1–1000000 whole contracts.")
 	}
 	p := dollars(a.Limit)
