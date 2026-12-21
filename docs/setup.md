@@ -4,7 +4,7 @@ For a new connection, [ask your agent to install Kalcp](installation.md). The ag
 
 ## Codex
 
-The helper checks the `kalcp` entry with the Codex CLI. It adds a missing local server, accepts an enabled entry with the same command and arguments, and stops on a mismatch. The client must load the new settings before a conversation can use the tool. See [Codex MCP configuration](https://developers.openai.com/codex/mcp/).
+The helper checks the `kalcp` entry with the Codex CLI. It adds a missing local server, accepts an enabled entry with the same command and arguments, and stops on a mismatch. The client must load the new settings before a conversation can use the tools. A client filter that exposes only the old drafting tool will hide market lookups. Review the filter with the user before changing it. See [Codex MCP configuration](https://developers.openai.com/codex/mcp/).
 
 ## Claude Code
 
@@ -20,4 +20,4 @@ For clients such as Claude Desktop, the agent needs a safe way to merge a single
 
 The optional `setup` MCP prompt accepts no arguments and reports the running mode. “Public mode” indicates unsigned reads. “Read-only production access verified at startup” indicates successful verification for this process. A saved registration alone does not prove that the client reloaded it.
 
-For changes, ask the agent to keep the current connection, add read-only access or return to public access. Never supply credentials to the prompt or the drafting tool. A successful public market request cannot verify account access.
+For changes, ask the agent to keep the current connection, add read-only access or return to public access. Never supply credentials to the prompt or any tool. A successful public market request cannot verify account access.

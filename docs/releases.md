@@ -64,7 +64,7 @@ in a clean checkout, then run `python3 scripts/package.py "$(mktemp -d)"`.
 Pass `--canary v0.10` or `--tag v1.2.3` to exercise numbered canary or stable packaging. Neither command
 publishes. The test checks architecture and ad hoc signatures, extracts the
 archive, runs the helper with a disposable home and no Go on PATH, and requires
-public MCP startup and discovery of the sole read-only tool. These binaries have
+public MCP startup and discovery of the expected read-only tools. These binaries have
 no Developer ID signature or notarization. If macOS blocks launch, stop and
 record the blocker. Keep platform protections and quarantine attributes intact.
 
@@ -103,7 +103,8 @@ Pass `--running-build` only with an ID observed in the active session.
 echoes the observation. Use the client’s reload control or a fresh session,
 then compare MCP `serverInfo.version` or the setup prompt against the installed
 build. Codex project registrations require a project session. Check the
-reported mode and exactly one read-only tool, `draft_buy_limit`. An unknown
+reported mode and the [tool set](../README.md#tool-reference) for that build.
+Versions through v0.6 have only `draft_buy_limit`. An unknown
 or mismatched ID requires reload. A legacy source version lacks a commit.
 
 ## Offline rollback

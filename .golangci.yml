@@ -27,9 +27,9 @@ linters:
           files: ["**/internal/mcpserver/**", "!$test"]
           deny:
             - pkg: github.com/prabogey/kalcp/internal/kalshi
-              desc: Pass the draft function into the MCP server.
+              desc: Inject narrow market and draft interfaces into the MCP server.
         domain:
-          files: ["**/internal/{ticket,kalshi,sample}/**", "!$test"]
+          files: ["**/internal/{ticket,kalshi,sample,marketdata,present}/**", "!$test"]
           deny:
             - pkg: github.com/modelcontextprotocol/go-sdk
               desc: Keep MCP types in the server adapter.
@@ -40,6 +40,8 @@ linters:
           deny:
             - pkg: github.com/prabogey/kalcp/internal/ticket
               desc: Market sources supply data to the ticket package.
+            - pkg: github.com/prabogey/kalcp/internal/marketdata
+              desc: Sources must be independent of search, quote and order book logic.
   exclusions:
     rules:
       # Setup errors are displayed as sentences. Kalshi is a proper noun.
