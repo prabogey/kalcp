@@ -46,6 +46,7 @@ The live binary restricts GET requests to `https://external-api.kalshi.com/trade
 | Signed startup | `/account/limits` | Verify the production account and read its token budget. |
 | Discovery | `/events?status=open&with_nested_markets=true&limit=50` | Page through open events with an optional series ticker and an encoded continuation cursor. |
 | Each candidate | `/markets/{ticker}` | Check the exact outcome and trading rules. |
+| Order book | `/markets/{ticker}/orderbook?depth=N` | Read up to 20 bid levels per side after verifying the contract. |
 | Valid draft | `/events/{event_ticker}?exclude_markets=true` | Resolve the event's fee override and series. |
 | No override | `/series/{series_ticker}` | Read the parent fee type and multiplier. |
 
@@ -56,6 +57,12 @@ A draft uses at most three application requests. At startup Kalcp reads the ID a
 `search_markets` checks up to four pages of 50 [open events](https://docs.kalshi.com/api-reference/events/get-events) and ranks active binary contracts locally. It sends the series filter and the exchange pagination token when needed. The full phrase stays local. A partial search means more events were available. A zero count applies only to the events checked. Use a narrower `series_ticker` or look up a known contract directly. The default result limit is five and the maximum is twenty.
 
 Use subject keywords or canonical team locations. For pro football winners, set `series_ticker` to `KXNFLGAME`. NFL or MNF wording and pairs of recognized team nicknames can also supply this filter. An explicit series takes precedence. Football nickname matching can ignore timing words such as “tonight”. Check the exact contract and date before using a candidate. A scheduled close can differ from kickoff.
+
+## Order book snapshots
+
+`get_orderbook` verifies an active, standard $1 binary contract before fetching [order book depth](https://docs.kalshi.com/api-reference/market/get-market-orderbook). The two reads share a twelve-second deadline. Depth defaults to five levels per side and accepts 1 through 20. Kalcp derives asks by subtracting the opposite bid from $1 and preserves fractional quantities. Each ask and its opposite bid represent the same liquidity.
+
+The retrieval time records when Kalcp received the snapshot. Prices and sizes may have changed. Empty and one-sided books have no spread. A crossed book requires a fresh lookup.
 
 ## Troubleshooting
 
