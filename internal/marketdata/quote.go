@@ -28,13 +28,14 @@ type QuoteResult struct {
 	YesAmericanOdds   string        `json:"yes_ask_american_odds_before_fees,omitempty"`
 	Source            string        `json:"source"`
 	RetrievedAt       time.Time     `json:"retrieved_at"`
+	ExchangeUpdatedAt *time.Time    `json:"exchange_updated_at,omitempty"`
 	Notice            string        `json:"notice"`
 }
 
 // Quote never uses the last trade, a bid or a user limit as a substitute ask.
 func Quote(ctx context.Context, source MarketSource, req QuoteRequest) (QuoteResult, error) {
 	if req.Live {
-		return QuoteResult{}, errors.New("timestamped updates unavailable, omit live for a potentially delayed snapshot")
+		return liveQuote(ctx, source, req.Ticker)
 	}
 	m, at, err := readMarket(ctx, source, req.Ticker)
 	if err != nil {
@@ -151,6 +152,11 @@ func (r QuoteResult) Markdown() string {
 	b.WriteString("\n\n| Side | Bid × size | Ask × size |\n| --- | ---: | ---: |\n")
 	fmt.Fprintf(&b, "| YES | %s | %s |\n", priceCell(p.YesBid, p.YesBidSize), priceCell(p.YesAsk, p.YesAskSize))
 	fmt.Fprintf(&b, "| NO | %s | %s |\n", priceCell(p.NoBid, p.YesAskSize), priceCell(p.NoAsk, p.YesBidSize))
-	fmt.Fprintf(&b, "\nLast YES trade · %s\n\nSnapshot retrieved %s · %s", priceCell(p.Last, ""), r.RetrievedAt.Format(time.RFC3339), r.Notice)
+	fmt.Fprintf(&b, "\nLast YES trade · %s\n\n", priceCell(p.Last, ""))
+	if r.ExchangeUpdatedAt != nil {
+		fmt.Fprintf(&b, "Exchange update %s · Received %s · %s", r.ExchangeUpdatedAt.Format(time.RFC3339Nano), r.RetrievedAt.Format(time.RFC3339Nano), r.Notice)
+	} else {
+		fmt.Fprintf(&b, "Snapshot retrieved %s · %s", r.RetrievedAt.Format(time.RFC3339), r.Notice)
+	}
 	return b.String()
 }

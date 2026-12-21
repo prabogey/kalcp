@@ -20,6 +20,14 @@ A snapshot may be delayed. The UTC retrieval time records when Kalcp read the re
 
 On the fictional relay, a YES ask of $0.1700 implies 17% and rounds to American odds of +488 before fees. These express the ask price assuming a full $1 payout on YES and $0 on NO. They do not estimate the likelihood of settlement, account for ties or guarantee a fill. Check the contract rules. The last YES trade is separate. A missing ask, a boundary price ($0 or $1) or zero depth produces no odds. Structured prices retain reported zeros and omit absent fields. Kalcp rejects malformed or inconsistent prices.
 
+## Timestamped ticker updates
+
+A connected user can set `live` to `true` on `get_quote`. Kalcp verifies the active contract, opens one [authenticated WebSocket](https://docs.kalshi.com/getting_started/quick_start_websockets) filtered to that market’s [ticker](https://docs.kalshi.com/websockets/market-ticker), then closes after receiving one update. It checks the trading status again before returning. The default remains a snapshot in both public and connected modes.
+
+Kalshi batches changes roughly once per second. A quiet market may produce no update. Kalcp allows five seconds for the stream, including connection time, and ten seconds for the entire lookup. A timeout or a failed check returns an error. To request a snapshot, omit `live`. Kalcp never substitutes a snapshot for a requested update.
+
+For a ticker result, `exchange_updated_at` comes from the message’s `ts_ms` field and `retrieved_at` records local receipt. Kalcp rejects missing timestamps, future updates and updates older than five seconds. It derives NO prices from the opposite YES prices in that same update using the $1 complement. Neither REST prices nor a prior ticker message fill gaps. An update can already be out of date when you read it.
+
 ## Single-fill fee example
 
 A complete event override takes precedence over the parent series. Partial overrides and unavailable or mismatched metadata leave the fee unknown. The estimate supports `quadratic` and `quadratic_with_maker_fees` with multiplier 1, assuming a single taker fill at the entered price. Other schedules are unsupported. Authentication and throttling failures block the draft even during fee lookup.
