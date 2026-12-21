@@ -38,17 +38,24 @@ Ask the agent to recheck access, rotate the key or switch to public reads. It ve
 
 ## What gets sent
 
-The live binary restricts GET requests to `https://external-api.kalshi.com/trade-api/v2`. No redirects are followed. Each body is limited to 64 KiB. Signed startup and each draft have separate six-second deadlines.
+The live binary restricts GET requests to `https://external-api.kalshi.com/trade-api/v2`. No redirects are followed. Single-resource responses are limited to 64 KiB. A page of events and their nested markets can use up to 4 MiB. Signed startup, search and drafting each have a six-second deadline.
 
 | When | Path | Purpose |
 | --- | --- | --- |
 | Signed startup | `/api_keys` | Kalshi returns metadata for all keys. The client compares the configured ID and scopes locally. |
 | Signed startup | `/account/limits` | Verify the production account and read its token budget. |
+| Discovery | `/events?status=open&with_nested_markets=true&limit=50` | Page through open events with an optional series ticker and an encoded continuation cursor. |
 | Each candidate | `/markets/{ticker}` | Check the exact outcome and trading rules. |
 | Valid draft | `/events/{event_ticker}?exclude_markets=true` | Resolve the event's fee override and series. |
 | No override | `/series/{series_ticker}` | Read the parent fee type and multiplier. |
 
 A draft uses at most three application requests. At startup Kalcp reads the ID and file path from the chosen local profile or process environment. It signs the timestamp, method and request path locally. Kalshi receives the key ID, timestamp and signature on signed GETs. The MCP setup instructions report the access mode and, for packaged builds, the public release identity. Neither the private key nor the user's limit, side, quantity or cap is sent to Kalshi. The MCP client receives the request and draft and may retain them.
+
+## Discovery limits
+
+`search_markets` checks up to four pages of 50 [open events](https://docs.kalshi.com/api-reference/events/get-events) and ranks active binary contracts locally. It sends the series filter and the exchange pagination token when needed. The full phrase stays local. A partial search means more events were available. A zero count applies only to the events checked. Use a narrower `series_ticker` or look up a known contract directly. The default result limit is five and the maximum is twenty.
+
+Use subject keywords or canonical team locations. For pro football winners, set `series_ticker` to `KXNFLGAME`. NFL or MNF wording and pairs of recognized team nicknames can also supply this filter. An explicit series takes precedence. Football nickname matching can ignore timing words such as “tonight”. Check the exact contract and date before using a candidate. A scheduled close can differ from kickoff.
 
 ## Troubleshooting
 
