@@ -6,11 +6,19 @@
 
 The client supplies one to three exact market tickers. For each one, Kalcp checks the returned ticker and its parent event, a standard $1 binary payoff with default settlement bounds, readable rules and a coherent trading window. If multiple candidates verify, it shows each outcome and asks the user to choose. An unverifiable candidate stops the comparison. The server never selects the first match by default.
 
-A draft requires one active, unresolved market and a time at or after opening but strictly before the scheduled close. Kalcp checks the window again after reading fee information. The HTTP response date must be within 30 seconds of the local clock. An invalid or over-30-second cache age also fails verification. A recent HTTP response can still contain an old bid or ask. The market's metadata timestamp cannot date a quote, so quotes are omitted.
+A draft requires one active, unresolved market and a time at or after opening but strictly before the scheduled close. Kalcp checks the window again after reading fee information. The HTTP response date must be within 30 seconds of the local clock. An invalid or over-30-second cache age also fails verification. A recent HTTP response can still contain an old bid or ask. The market’s metadata timestamp cannot date a quote, so drafts omit quotes.
 
 Prices use integers in units of $0.0001. Kalcp reads the market's individual `price_ranges`, requires a contiguous grid from zero to one dollar, and checks the offset from each band's start against that band's step. Shared boundaries must lie on both grids. For a No buy the complementary Yes price must also be representable. Kalcp uses the user's chosen-side limit to compute premium and never substitutes the complementary price or a market quote.
 
 The fictional relay has $0.001 steps near the edges and a $0.01 center step. A $0.425 limit is invalid in that center band. The [fictional fair](../internal/sample/half.json) instead allows $0.005 steps throughout. Its $0.425 price is valid, and 12 × $0.425 equals $5.10 before fees.
+
+## Contract details and snapshot quotes
+
+`get_market` returns the exact contract’s terms, status, scheduled trading window and price bands. It can report closed contracts. `get_quote` checks for an active, unresolved standard $1 binary contract and reads the [market snapshot](https://docs.kalshi.com/api-reference/market/get-market). Both operations work without a side, limit or quantity and never read fees.
+
+A snapshot may be delayed. The UTC retrieval time records when Kalcp read the response. Neither that time nor the metadata field `updated_time` establishes when a bid or ask changed. Prices and sizes can change before an order fills. The YES ask is the cost of buying YES at the displayed offer before fees. Available sizes are in contracts. Opposite sides share size because a YES ask and the complementary NO bid represent the same orders.
+
+On the fictional relay, a YES ask of $0.1700 implies 17% and rounds to American odds of +488 before fees. These express the ask price assuming a full $1 payout on YES and $0 on NO. They do not estimate the likelihood of settlement, account for ties or guarantee a fill. Check the contract rules. The last YES trade is separate. A missing ask, a boundary price ($0 or $1) or zero depth produces no odds. Structured prices retain reported zeros and omit absent fields. Kalcp rejects malformed or inconsistent prices.
 
 ## Single-fill fee example
 
@@ -29,7 +37,7 @@ The exchange rounds the trade fee up to a millionth of a dollar, then aligns the
 
 ## Evidence and limitations
 
-During development, a connector lookup exposed contract identity and status but lacked the per-market price bands needed for validation. Discovery stays in the client. The server independently reads the market for every draft. A signed-out form comparison informed the rounding tests. Signed-in previews, actual fills and an end-to-end ChatGPT connection remain unverified.
+During development, a connector lookup exposed contract identity and status but lacked the per-market price bands needed for validation. The server independently reads the market for every draft. A signed-out form comparison informed the rounding tests. Signed-in previews, actual fills and an end-to-end ChatGPT connection remain unverified.
 
 The public examples reproduce calculation and protocol behavior using invented inputs. They do not contain exchange responses, screenshots or account records. The [example transcript](transcript.txt) comes from the offline server and the independent Python client. It includes MCP initialization, tool listing and both calls.
 

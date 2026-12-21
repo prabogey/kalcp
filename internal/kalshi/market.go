@@ -2,6 +2,7 @@ package kalshi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -14,7 +15,19 @@ type Band struct {
 	Step  string `json:"step"`
 }
 
-// Market omits quote fields because the API provides no trustworthy quote timestamp.
+// Prices preserves the exchange's fixed-point strings. Missing fields stay
+// empty so a missing bid can be distinguished from a reported "0.0000".
+type Prices struct {
+	YesBid     string `json:"yes_bid_dollars,omitempty"`
+	YesAsk     string `json:"yes_ask_dollars,omitempty"`
+	NoBid      string `json:"no_bid_dollars,omitempty"`
+	NoAsk      string `json:"no_ask_dollars,omitempty"`
+	YesBidSize string `json:"yes_bid_size_fp,omitempty"`
+	YesAskSize string `json:"yes_ask_size_fp,omitempty"`
+	Last       string `json:"last_price_dollars,omitempty"`
+}
+
+// Market holds contract metadata. Only get_quote consumes the separate prices.
 type Market struct {
 	Ticker        string    `json:"ticker"`
 	Event         string    `json:"event_ticker"`
@@ -33,6 +46,7 @@ type Market struct {
 	Open          time.Time `json:"open_time"`
 	Close         time.Time `json:"close_time"`
 	Ranges        []Band    `json:"price_ranges"`
+	Prices        *Prices   `json:"-"`
 }
 
 // ValidTicker restricts input to one path segment.
@@ -46,14 +60,22 @@ func (m Market) Matches(id string) bool {
 // Market rejects a mismatched ticker or parent event before returning data.
 func (x *Client) Market(ctx context.Context, ticker string) (Market, error) {
 	var data struct {
-		Market Market `json:"market"`
+		Market json.RawMessage `json:"market"`
 	}
 	if err := x.get(ctx, "markets", ticker, &data); err != nil {
 		return Market{}, err
 	}
-	m := data.Market
+	var m Market
+	if err := json.Unmarshal(data.Market, &m); err != nil {
+		return Market{}, err
+	}
 	if !m.Matches(ticker) {
 		return Market{}, errors.New("market identity mismatch")
+	}
+	// A malformed quote must not prevent independent contract checks or drafts.
+	var prices Prices
+	if err := json.Unmarshal(data.Market, &prices); err == nil {
+		m.Prices = &prices
 	}
 	return m, nil
 }

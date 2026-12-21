@@ -27,16 +27,20 @@ func (Source) Market(_ context.Context, id string) (kalshi.Market, error) {
 	if id == Half {
 		var m kalshi.Market
 		err := json.Unmarshal(half, &m)
+		m.Prices = &kalshi.Prices{YesBid: "0.4200", YesAsk: "0.4250", NoBid: "0.5750", NoAsk: "0.5800", YesBidSize: "12.50", YesAskSize: "20.00", Last: "0.4200"}
 		return m, err
 	}
 	if id != Red && id != Blue {
 		return kalshi.Market{}, errors.New("unknown demo market")
 	}
 	team := "Red"
+	prices := kalshi.Prices{YesBid: "0.1600", YesAsk: "0.1700", NoBid: "0.8300", NoAsk: "0.8400", YesBidSize: "24.50", YesAskSize: "10.00", Last: "0.1600"}
 	if id == Blue {
 		team = "Blue"
+		prices = kalshi.Prices{YesBid: "0.8300", YesAsk: "0.8400", NoBid: "0.1600", NoAsk: "0.1700", YesBidSize: "10.00", YesAskSize: "24.50", Last: "0.8400"}
 	}
 	return kalshi.Market{
+		Prices: &prices,
 		Ticker: id, Event: "DEMO-RACE", Kind: "binary", Notional: "1.0000", Bounds: "default",
 		Title: "Which team wins the fictional relay?", Yes: team, No: team,
 		Status: "active", Open: time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), Close: time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC),

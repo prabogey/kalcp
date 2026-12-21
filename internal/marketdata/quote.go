@@ -1,0 +1,156 @@
+package marketdata
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/prabogey/kalcp/internal/kalshi"
+	"github.com/prabogey/kalcp/internal/present"
+)
+
+type QuoteRequest struct {
+	Ticker string `json:"ticker" jsonschema:"Exact market ticker from search_markets"`
+	Live   bool   `json:"live,omitempty" jsonschema:"Require a timestamped update instead of a potentially delayed snapshot"`
+}
+
+type QuoteResult struct {
+	Ticker            string        `json:"ticker"`
+	Event             string        `json:"event_ticker"`
+	Title             string        `json:"title"`
+	Yes               string        `json:"yes_sub_title"`
+	Prices            kalshi.Prices `json:"prices"`
+	YesImpliedPercent string        `json:"yes_ask_implied_percent,omitempty"`
+	YesAmericanOdds   string        `json:"yes_ask_american_odds_before_fees,omitempty"`
+	Source            string        `json:"source"`
+	RetrievedAt       time.Time     `json:"retrieved_at"`
+	Notice            string        `json:"notice"`
+}
+
+// Quote never uses the last trade, a bid or a user limit as a substitute ask.
+func Quote(ctx context.Context, source MarketSource, req QuoteRequest) (QuoteResult, error) {
+	if req.Live {
+		return QuoteResult{}, errors.New("timestamped updates unavailable, omit live for a potentially delayed snapshot")
+	}
+	m, at, err := readMarket(ctx, source, req.Ticker)
+	if err != nil {
+		return QuoteResult{}, err
+	}
+	if err := checkActive(m, at); err != nil {
+		return QuoteResult{}, err
+	}
+	if m.Prices == nil {
+		return QuoteResult{}, errors.New("unreadable market prices")
+	}
+	return makeQuote(m, *m.Prices, at)
+}
+
+func makeQuote(m kalshi.Market, prices kalshi.Prices, at time.Time) (QuoteResult, error) {
+	for _, raw := range []string{prices.YesBid, prices.YesAsk, prices.NoBid, prices.NoAsk, prices.Last} {
+		if _, ok := priceUnits(raw); raw != "" && !ok {
+			return QuoteResult{}, errors.New("invalid market price")
+		}
+	}
+	for _, raw := range []string{prices.YesBidSize, prices.YesAskSize} {
+		if raw != "" && !validSize(raw) {
+			return QuoteResult{}, errors.New("invalid market size")
+		}
+	}
+	yb, ya := offer(prices.YesBid, prices.YesBidSize), offer(prices.YesAsk, prices.YesAskSize)
+	nb, na := offer(prices.NoBid, prices.YesAskSize), offer(prices.NoAsk, prices.YesBidSize)
+	if (ya > 0 && yb > ya) || (na > 0 && nb > na) ||
+		(ya > 0 && nb > 0 && ya+nb != unit) || (na > 0 && yb > 0 && na+yb != unit) ||
+		yb+nb > unit || (ya > 0 && na > 0 && ya+na < unit) {
+		return QuoteResult{}, errors.New("inconsistent bid and ask prices, request a fresh quote")
+	}
+	r := QuoteResult{
+		Ticker: m.Ticker, Event: m.Event, Title: m.Title, Yes: m.Yes, Prices: prices,
+		Source: "snapshot", RetrievedAt: at,
+		Notice: "Prices and sizes may be delayed. Exchange quote time unavailable.",
+	}
+	if ya > 0 {
+		r.YesImpliedPercent = hundredths(ya)
+		// American odds quote profit on 100 below 50%, and the stake
+		// needed for 100 profit above 50%. Round to nearest, ties away.
+		sign, n, d := "+", unit-ya, ya
+		if ya > unit/2 {
+			sign, n, d = "-", ya, unit-ya
+		}
+		r.YesAmericanOdds = sign + strconv.Itoa((100*n+d/2)/d)
+	}
+	return r, nil
+}
+
+const unit = 10000 // one dollar in $0.0001 increments
+
+var (
+	pricePattern = regexp.MustCompile(`^[01](\.[0-9]{1,4})?$`)
+	sizePattern  = regexp.MustCompile(`^[0-9]{1,19}(\.[0-9]{1,2})?$`)
+)
+
+func priceUnits(value string) (int, bool) {
+	if !pricePattern.MatchString(value) {
+		return 0, false
+	}
+	whole, frac, _ := strings.Cut(value, ".")
+	n, _ := strconv.Atoi(whole + frac + strings.Repeat("0", 4-len(frac)))
+	return n, n <= unit
+}
+
+func validSize(value string) bool { return sizePattern.MatchString(value) }
+
+// Empty sides can appear as boundary prices or as explicit zero depth.
+// Preserve the exchange fields but do not present either as an offer.
+func offer(price, size string) int {
+	n, ok := priceUnits(price)
+	if !ok || n == unit || (size != "" && strings.Trim(size, "0.") == "") {
+		return 0
+	}
+	return n
+}
+
+func hundredths(units int) string {
+	return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%d.%02d", units/100, units%100), "0"), ".")
+}
+
+func formatCents(units int) string { return hundredths(units) + "¢" }
+
+func priceCell(price, size string) string {
+	n := offer(price, size)
+	if n == 0 {
+		return "—"
+	}
+	s := formatCents(n)
+	if size != "" {
+		s += " × " + size
+	}
+	return s
+}
+
+func (r QuoteResult) Markdown() string {
+	var b strings.Builder
+	p := r.Prices
+	label := r.Yes
+	if label == "" {
+		label = r.Title
+	}
+	fmt.Fprintf(&b, "### %s · YES ask ", present.Text(label))
+	if r.YesAmericanOdds == "" {
+		b.WriteString("unavailable")
+	} else {
+		fmt.Fprintf(&b, "%s¢\n\n%s%% implied · **%s** American odds equivalent before fees", r.YesImpliedPercent, r.YesImpliedPercent, r.YesAmericanOdds)
+	}
+	fmt.Fprintf(&b, "\n\n`%s`", r.Ticker)
+	if r.Title != "" && r.Title != label {
+		fmt.Fprintf(&b, " · %s", present.Text(r.Title))
+	}
+	b.WriteString("\n\n| Side | Bid × size | Ask × size |\n| --- | ---: | ---: |\n")
+	fmt.Fprintf(&b, "| YES | %s | %s |\n", priceCell(p.YesBid, p.YesBidSize), priceCell(p.YesAsk, p.YesAskSize))
+	fmt.Fprintf(&b, "| NO | %s | %s |\n", priceCell(p.NoBid, p.YesAskSize), priceCell(p.NoAsk, p.YesBidSize))
+	fmt.Fprintf(&b, "\nLast YES trade · %s\n\nSnapshot retrieved %s · %s", priceCell(p.Last, ""), r.RetrievedAt.Format(time.RFC3339), r.Notice)
+	return b.String()
+}
