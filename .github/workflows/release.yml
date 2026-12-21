@@ -18,7 +18,9 @@ permissions:
 
 jobs:
   check:
-    runs-on: macos-15
+    # Both images are native arm64. A runner acquisition failure can be
+    # retried once by retry-release.yml without relaxing any checks.
+    runs-on: ${{ github.run_attempt == 2 && 'macos-15' || 'macos-26' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
