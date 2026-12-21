@@ -4,7 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 lint() {
-    golangci-lint run ./...
+    golangci-lint run ./tests
+    go run ./tests golangci-lint run ./...
 }
 
 vuln() {
@@ -18,7 +19,7 @@ secrets() {
 }
 
 coverage() {
-    go test -coverprofile=coverage.out ./...
+    go run ./tests go test -coverprofile="$PWD/coverage.out" ./...
     go tool cover -func=coverage.out | tail -n 1
 }
 

@@ -1,3 +1,7 @@
+<!-- To skip the Apple silicon canary after a maintenance PR, include
+     [skip canary] in the PR title and keep it in the final merge message.
+     PR checks and normal CI still run. -->
+
 ## Release notes
 
 <!-- Add one to three single-line bullets describing what users can do now.
