@@ -12,7 +12,7 @@ Use a local branch and keep changes focused. Start with the [offline example](RE
 | [internal/marketdata](internal/marketdata) | Search, resolve contracts and format price and depth data independently of drafts. |
 | [internal/present](internal/present) | Escape untrusted text for Markdown. |
 | [internal/ticket](internal/ticket) | Resolve candidates, validate price bands, calculate premiums and fees and format drafts. |
-| [internal/mcpserver](internal/mcpserver) | Register the read-only tools, validate schemas and return Markdown and structured data. |
+| [internal/mcpserver](internal/mcpserver) | Register the read-only tools and embedded MCP Apps cards, validate schemas and return Markdown and structured data. |
 | [internal/sample](internal/sample) and [examples/offline](examples/offline) | Supply fictional markets and a separate demo executable. |
 | [tests](tests) | Go suites and fixtures under `_go`, the Go test runner and Python release tests. |
 | [scripts](scripts) | Prepare a temporary setup bundle, exercise the MCP protocol and collect license notices. |
@@ -103,6 +103,56 @@ KALCP_TEST_CLAUDE=1 go run ./tests go test -count=1 ./cmd/setup -run TestClaudeR
 The setup suite binds ephemeral IPv4 loopback sockets. For an optional browser trial on a computer with Chrome, Node, `playwright-core` available to Node and Codex, run `KALCP_TEST_BROWSER=1 KALCP_TEST_CODEX=1 go run ./tests go test -count=1 ./cmd/setup -run TestDesktopBrowser`. The test uses an isolated headless browser in place of the system opener, an in-memory clipboard, disposable Codex settings and an installed test executable with a fixture HTTP transport. It never follows the Kalshi link. These tools are for development only. Check the default browser opener, OS file protections and client reload separately on each desktop. Keep real sign-in out of automated tests.
 
 After an intentional protocol or output change, regenerate the synthetic transcript with `python3 scripts/demo.py --jsonrpc > docs/transcript.txt` and review the changes. Retrieval timestamps vary.
+
+### Test the result cards
+
+Four tools link to static `ui://kalcp/v2/` resources in the tool descriptor.
+Keep the search descriptor free of a template URI. Some hosts mount a view
+before arguments or results arrive. Only an explicit `purpose: "browse"`
+search includes a result-level `_meta.ui.resourceUri` hint. Hosts that only
+read descriptors can show the returned Markdown instead. Intermediate
+search text is addressed to the assistant.
+
+The server embeds [the shared assets](internal/mcpserver/ui)
+at build time. No frontend build or CDN is required. Bump the resource version
+when changing the card contract so hosts can invalidate cached templates.
+The cards consume `structuredContent` through the MCP Apps bridge. Keep money
+calculations in Go and use the quote's `display` labels for available prices.
+Never turn raw exchange text into markup. The cards have no tool-call access.
+
+Use the shared [card styles](internal/mcpserver/ui/cards.css) for both host
+themes. Keep labeled YES and NO asks together at 320px with the bid, size,
+timestamp and delay warning visible. Show missing prices as unavailable.
+Keep the draft status and exact contract prominent. Separate premium, unused
+budget, fee and total. Show the conditional payout with net profit for each
+balance precision. Unknown fees mean an unknown total and net profit. Only the host
+can open a verified event link. Selecting a ticker highlights text locally.
+
+The default suite checks resource discovery, the five descriptors and quote
+labels. To check the rendered snapshots and interactions, use Chrome, Node
+and a copy of `playwright-core` available to Node.
+
+```sh
+KALCP_TEST_BROWSER=1 go run ./tests go test -count=1 ./internal/mcpserver -run TestCardBrowser
+```
+
+This test feeds fictional MCP results into the bundled pages inside a sandboxed
+iframe. It intercepts navigation and rejects unexpected requests. It checks
+640px light and 320px dark layouts, verifies the visible text against
+[`cards.txt`](tests/_go/internal/mcpserver/testdata/cards.txt), and exercises
+missing prices, blocked tickets and unknown fees. Set `KALCP_TEST_CAPTURE`
+to an absolute temporary directory to inspect screenshots and the latest text
+before accepting any intentional snapshot changes.
+
+For a host check, run the offline example in an MCP Apps client and a text-only
+client. Ask for the Red relay quote, then a $1.75 YES draft. Check the entire
+turn after rendering. Each result should appear once, including on a delayed
+render. Disable the view and confirm the text preserves the warnings. Resource
+reads alone cannot verify visibility or the host's final assistant message.
+Try `DEMO-RACE` as both a matchup overview and a request for one contract,
+`DEMO` for multiple events, `snow` for no matches and an explicit browse.
+Check that there is no intermediate list, and that selecting a ticker after
+a clarification goes directly to the requested result.
 
 ### Run CI locally
 

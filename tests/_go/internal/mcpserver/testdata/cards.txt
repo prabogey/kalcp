@@ -1,0 +1,160 @@
+quote
+Kalcp
+Quote
+Offline example
+Which team wins the fictional relay?
+DEMO-RACE-RED
+YES
+Red
+YES ask
+17¢
+10.00 contracts
+
+Bid 16¢ × 24.50
+
+NO ask
+84¢
+24.50 contracts
+
+Bid 83¢ × 10.00
+
+Last YES trade
+16¢
+YES implied
+17%
+American odds before fees
++488
+
+Retrieved <time> UTC
+
+Prices and sizes may be delayed. Exchange quote time unavailable.
+
+market
+Kalcp
+Contract
+Offline example
+Which team wins the fictional relay?
+DEMO-RACE-RED
+YES
+Red
+Status
+active
+Opens
+2000-01-01 00:00:00 UTC
+Scheduled close
+2100-01-01 00:00:00 UTC
+Settlement rules
+
+Resolves Yes if the Red team finishes first.
+
+A tie resolves No.
+
+Price bands (USD)
+
+Retrieved <time> UTC
+
+Status may be delayed.
+
+book
+Kalcp
+Order book
+Offline example
+Which team wins the fictional relay?
+DEMO-RACE-RED
+YES
+Red
+Spread
+$0.0100
+YES
+Bid	Contracts
+$0.1600	24.50
+$0.1500	40.25
+$0.1400	60.00
+Ask	Contracts
+$0.1700	10.00
+$0.1800	15.50
+NO
+Bid	Contracts
+$0.8300	10.00
+$0.8200	15.50
+Ask	Contracts
+$0.8400	24.50
+$0.8500	40.25
+$0.8600	60.00
+
+Retrieved <time> UTC
+
+Asks reflect the opposite bids. Prices and sizes may be delayed and do not guarantee a fill.
+
+search
+Kalcp
+Market search
+Offline example
+2 of 2 matching contracts
+
+2 open events searched
+
+Confirm the exact ticker in chat before using a candidate.
+
+Blue
+DEMO-RACE-BLUE
+
+Which team wins the fictional relay? · DEMO-RACE
+
+active · Scheduled close 2100-01-01 00:00:00 UTC
+
+Red
+DEMO-RACE-RED
+
+Which team wins the fictional relay? · DEMO-RACE
+
+active · Scheduled close 2100-01-01 00:00:00 UTC
+
+ready
+Kalcp
+Buy limit
+Offline example
+Ready for manual review
+Draft only. No order placed.
+Which team wins the fictional relay?
+DEMO-RACE-RED
+YES
+Red
+Buy side
+YES
+Contracts
+10
+Limit per contract
+$0.17
+Price increment
+$0.01
+
+Limit from the YES snapshot ask. Prices may be delayed and the full quantity may not fill.
+
+Premium budget
+$1.75
+Unallocated budget
+$0.05
+Maximum premium before fees
+$1.70
+Balance precision	Direct member	Whole cent
+Estimated fee	$0.0988	$0.10
+Estimated total	$1.7988	$1.80
+Estimated net profit	$8.2012	$8.20
+Potential payout
+$10.00
+
+Assumes all contracts fill at the limit and YES wins at $1 per contract.
+
+Fee assumptions
+
+Fees are extra and may vary. Check the final total on Kalshi.
+
+Status
+active
+Scheduled close
+2100-01-01 00:00:00 UTC
+Settlement rules
+Price bands (USD)
+
+Retrieved <time> UTC

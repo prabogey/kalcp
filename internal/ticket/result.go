@@ -10,23 +10,33 @@ import (
 // Result describes a manual review, including blocked requests. Dollar values
 // are decimal strings. No premium or fee is implied when the fields are absent.
 type Result struct {
-	Notice         string    `json:"notice"`
-	Status         string    `json:"status"`
-	Reason         string    `json:"reason,omitempty"`
-	Markets        []Market  `json:"markets,omitempty"`
-	RetrievedAt    time.Time `json:"retrieved_at,omitzero"`
-	Side           string    `json:"side,omitempty"`
-	Limit          string    `json:"limit,omitempty"`
-	AskNotice      string    `json:"ask_notice,omitempty"`
-	Quantity       int64     `json:"quantity,omitempty"`
-	PremiumBudget  string    `json:"premium_budget,omitempty"`
-	Unallocated    string    `json:"unallocated_premium,omitempty"`
-	Cap            string    `json:"all_in_cap,omitempty"`
-	InvalidCap     bool      `json:"invalid_cap,omitempty"`
-	Increment      string    `json:"increment,omitempty"`
-	MaximumPremium string    `json:"maximum_premium,omitempty"`
-	FeeNotice      string    `json:"fee_notice,omitempty"`
-	Fee            *Fee      `json:"fee,omitempty"`
+	Notice         string      `json:"notice"`
+	Status         string      `json:"status"`
+	Reason         string      `json:"reason,omitempty"`
+	Markets        []Market    `json:"markets,omitempty"`
+	RetrievedAt    time.Time   `json:"retrieved_at,omitzero"`
+	Side           string      `json:"side,omitempty"`
+	Limit          string      `json:"limit,omitempty"`
+	AskNotice      string      `json:"ask_notice,omitempty"`
+	Quantity       int64       `json:"quantity,omitempty"`
+	PremiumBudget  string      `json:"premium_budget,omitempty"`
+	Unallocated    string      `json:"unallocated_premium,omitempty"`
+	Cap            string      `json:"all_in_cap,omitempty"`
+	InvalidCap     bool        `json:"invalid_cap,omitempty"`
+	Increment      string      `json:"increment,omitempty"`
+	MaximumPremium string      `json:"maximum_premium,omitempty"`
+	FeeNotice      string      `json:"fee_notice,omitempty"`
+	Fee            *Fee        `json:"fee,omitempty"`
+	IfWon          *Settlement `json:"if_won,omitempty"`
+}
+
+// Settlement describes a ready draft if the purchased side pays $1 per contract.
+// Net profits are absent when the matching total costs are unknown.
+type Settlement struct {
+	Assumption      string `json:"assumption"`
+	PotentialPayout string `json:"potential_payout"`
+	DirectNetProfit string `json:"direct_net_profit,omitempty"`
+	CentNetProfit   string `json:"whole_cent_net_profit,omitempty"`
 }
 
 // Market retains verified contract details without copying quote fields into a draft.

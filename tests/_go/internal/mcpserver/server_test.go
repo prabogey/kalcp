@@ -233,6 +233,7 @@ func TestToolErrors(t *testing.T) {
 		args map[string]any
 	}{
 		{"search_markets", map[string]any{"query": "red", "limit": 0}},
+		{"search_markets", map[string]any{"query": "red", "purpose": "secret"}},
 		{"search_markets", map[string]any{"query": "red", "series_ticker": "../secret"}},
 		{"get_market", map[string]any{"ticker": sample.Red, "secret": "value"}},
 		{"get_quote", map[string]any{"ticker": sample.Red, "live": "secret"}},

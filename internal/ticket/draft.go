@@ -178,7 +178,33 @@ func (d *Drafter) Review(parent context.Context, a Request) Result {
 		}
 	}
 	r.Status = "ready"
+	r.IfWon = winningSettlement(r.Side, r.Quantity, r.Fee)
 	return r
+}
+
+// resolve has verified a $1 binary payoff. Each total already includes its fee.
+func winningSettlement(side string, quantity int64, fee *Fee) *Settlement {
+	payout := quantity * unit
+	w := &Settlement{
+		Assumption:      "Assumes all contracts fill at the limit and " + strings.ToUpper(side) + " wins at $1 per contract.",
+		PotentialPayout: amount(payout),
+	}
+	if fee != nil && fee.UnknownReason == "" {
+		w.DirectNetProfit = netProfit(payout, fee.DirectTotal)
+		w.CentNetProfit = netProfit(payout, fee.CentTotal)
+	}
+	return w
+}
+
+func netProfit(payout int64, total string) string {
+	cost := dollars(total)
+	if cost < 0 {
+		return ""
+	}
+	if cost > payout {
+		return "-" + amount(cost-payout)
+	}
+	return amount(payout - cost)
 }
 
 func capReason(cap string, premium int64, fee *Fee) string {

@@ -25,10 +25,56 @@ func TestReviewStructuredAmounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	contains(t, string(data), `"status":"ready"`, `"maximum_premium":"1.92"`, `"direct_fee":"0.1129"`)
+	contains(t, string(data), `"status":"ready"`, `"maximum_premium":"1.92"`, `"direct_fee":"0.1129"`,
+		`"potential_payout":"12.00"`, `"direct_net_profit":"9.9671"`, `"whole_cent_net_profit":"9.96"`)
 	if strings.Contains(string(data), "all_in_cap") {
 		t.Fatal("invented a cap")
 	}
+}
+
+func TestWinningSettlement(t *testing.T) {
+	budget := "1.75"
+	for _, tc := range []struct {
+		side, limit          string
+		quantity             int64
+		budget               *string
+		payout, direct, cent string
+	}{
+		{"yes", "", 0, &budget, "10.00", "8.2012", "8.20"},
+		{"no", "0.84", 2, nil, "2.00", "0.3011", "0.30"},
+		{"yes", "0.999", 1, nil, "1.00", "0.0009", "0.00"},
+	} {
+		a := Request{Tickers: []string{sample.Red}, Side: tc.side, Limit: tc.limit, Quantity: tc.quantity, PremiumBudget: tc.budget}
+		r := New(sample.Source{}).Review(t.Context(), a)
+		w := r.IfWon
+		if r.Status != "ready" || w == nil || w.PotentialPayout != tc.payout || w.DirectNetProfit != tc.direct || w.CentNetProfit != tc.cent {
+			t.Fatalf("unexpected settlement for %+v: %+v", a, w)
+		}
+		contains(t, r.Markdown(), "Potential payout $"+tc.payout, "Estimated net profit", "$"+tc.direct+" (direct member)",
+			"$"+tc.cent+" (whole cent)", "all contracts fill at the limit", strings.ToUpper(tc.side)+" wins at $1 per contract")
+	}
+}
+
+func TestNegativeNetProfit(t *testing.T) {
+	// A synthetic cost above the winning payout must retain its sign.
+	w := winningSettlement("no", 1, &Fee{DirectTotal: "1.0001", CentTotal: "1.01"})
+	if w.DirectNetProfit != "-0.0001" || w.CentNetProfit != "-0.01" {
+		t.Fatal(w)
+	}
+	var b strings.Builder
+	w.write(&b)
+	contains(t, b.String(), "-$0.0001", "-$0.01")
+}
+
+func TestBlockedDraftOmitsSettlement(t *testing.T) {
+	cap := "1.92"
+	a := order()
+	a.Cap = &cap
+	r := New(sample.Source{}).Review(t.Context(), a)
+	if r.Status != "blocked" || r.IfWon != nil || strings.Contains(r.Markdown(), "Potential payout") {
+		t.Fatal(r)
+	}
+	contains(t, r.Markdown(), "Estimated whole-cent total exceeds all-in cap $1.92", "12 contracts at $0.16", "$2.04")
 }
 
 func TestReviewCapAndUnknownFees(t *testing.T) {
@@ -41,7 +87,11 @@ func TestReviewCapAndUnknownFees(t *testing.T) {
 			r.Fee.UnknownReason == "" || r.Fee.DirectFee != "" || r.MaximumPremium != "1.92" {
 			t.Fatal(r)
 		}
-		contains(t, r.Markdown(), "READY", "cannot guarantee the all-in cap", "$"+cap, r.Fee.UnknownReason)
+		if w := r.IfWon; w == nil || w.PotentialPayout != "12.00" || w.DirectNetProfit != "" || w.CentNetProfit != "" {
+			t.Fatal(w)
+		}
+		contains(t, r.Markdown(), "READY", "cannot guarantee the all-in cap", "$"+cap, r.Fee.UnknownReason,
+			"Potential payout $12.00", "Estimated net profit** unknown")
 		if strings.Contains(r.Markdown(), "sensitive") {
 			t.Fatal("fee lookup error leaked")
 		}

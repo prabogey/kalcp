@@ -174,8 +174,24 @@ func (r SearchResult) Markdown() string {
 	}
 	if r.MatchesFound == 0 {
 		b.WriteString("\n\nNo matches in these events. Try fewer keywords or a different series.")
+	} else {
+		b.WriteString("\n\n")
+		b.WriteString(r.CandidateDetails())
 	}
-	for _, c := range r.Candidates {
+	if r.MatchesFound > 1 {
+		b.WriteString("\n\nConfirm the exact ticker before using a candidate.")
+	}
+	return b.String()
+}
+
+// CandidateDetails preserves the outcome, event and timing for clients that
+// read text only, without assuming the user wants to browse the search.
+func (r SearchResult) CandidateDetails() string {
+	var b strings.Builder
+	for i, c := range r.Candidates {
+		if i > 0 {
+			b.WriteString("\n\n")
+		}
 		title := c.EventTitle
 		if title == "" {
 			title = c.Title
@@ -183,7 +199,7 @@ func (r SearchResult) Markdown() string {
 		if c.EventSubtitle != "" {
 			title += " · " + c.EventSubtitle
 		}
-		fmt.Fprintf(&b, "\n\n- **%s** · %s · %s", present.Text(c.Outcome), present.Text(title), present.Text(c.Status))
+		fmt.Fprintf(&b, "- **%s** · %s · %s", present.Text(c.Outcome), present.Text(title), present.Text(c.Status))
 		if c.CloseTime != "" {
 			fmt.Fprintf(&b, " · Scheduled close %s", c.CloseTime)
 		}
@@ -191,9 +207,6 @@ func (r SearchResult) Markdown() string {
 	}
 	if r.MatchesFound > 0 && r.SeriesTicker == "KXNFLGAME" {
 		b.WriteString("\n\nCheck the game date in the contract. Keyword matching does not verify kickoff.")
-	}
-	if r.MatchesFound > 1 {
-		b.WriteString("\n\nConfirm the exact ticker before using a candidate.")
 	}
 	return b.String()
 }

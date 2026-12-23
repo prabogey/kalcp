@@ -71,19 +71,39 @@ The [recorded example](docs/transcript.txt) uses fictional markets and needs no 
 
 A blocked draft explains what prevented verification. Check the exact ticker, status, closing time, price increments and complete rules before entering anything manually.
 
+In the $1.75 example, the 5¢ left over stays out of the cost. If all ten contracts
+fill at 17¢ and YES wins at $1 each, the potential payout is $10.00. At whole-cent
+precision the estimated cost is $1.80 including fees, leaving $8.20 estimated
+net profit. The card also shows the direct-member estimate. With unknown fees,
+the payout can still be shown, but the total cost and net profit are unknown.
+
 For existing manual installations and other clients, see [client compatibility](docs/setup.md).
 
 ## Tool reference
 
-Each tool returns readable Markdown and structured fields. These examples use fictional contracts from the offline server.
+Each tool returns readable Markdown and structured fields. Clients that support
+[MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) can also
+show results as cards. Compare bid and ask sizes or expand settlement rules
+and price bands. A displayed card can carry the whole answer.
+
+Intermediate searches open no card. A matchup overview can include both
+outcomes. When several contracts still fit a request for one, choose by
+date, outcome and exact ticker in chat. Ask to browse for a full list of
+matches. Some clients show that list in text.
+
+Cards display the returned snapshot. They never refresh prices in the background,
+submit orders or ask for credentials. Request a new quote to update the prices.
+Clients without cards keep the same text and data workflow.
+
+These examples use fictional contracts from the offline server.
 
 | Tool | Example arguments | What to look for |
 | --- | --- | --- |
-| `search_markets` | `{"query":"Red vs Blue","limit":5}` | Candidate tickers and outcomes. Narrow broad searches with `series_ticker`. A partial search can miss matches. |
+| `search_markets` | `{"query":"Red vs Blue","purpose":"browse","limit":5}` | Use `contract` (default) to find one outcome, `overview` for a matchup or `browse` to list candidates. A partial search can miss matches. Narrow with `series_ticker`. |
 | `get_market` | `{"ticker":"DEMO-RACE-RED"}` | Rules, trading window, status and price bands. |
 | `get_quote` | `{"ticker":"DEMO-RACE-RED"}` | Bid, ask and last trade. Add `"live":true` for a signed ticker update on a connected server. |
 | `get_orderbook` | `{"ticker":"DEMO-RACE-RED","depth":3}` | Price levels and available sizes on both sides. |
-| `draft_buy_limit` | See below | Explicit buy terms, maximum premium, fee assumptions and any blocking reason. |
+| `draft_buy_limit` | See below | Terms, premium, fees, potential payout, estimated net profit if the side wins and any blocking reason. |
 
 An ask is an offered price. The last trade can differ. Price-implied percentages and American odds express the price before fees and assume a binary payout. Read the rules for ties and other special settlements. Quotes and displayed quantities can change before a trade.
 

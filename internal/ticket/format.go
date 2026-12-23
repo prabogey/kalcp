@@ -39,6 +39,9 @@ func (r Result) Markdown() string {
 		if r.Fee != nil {
 			r.Fee.write(&b)
 		}
+		if r.IfWon != nil {
+			r.IfWon.write(&b)
+		}
 	} else if r.Side != "" && r.Limit != "" && r.Quantity > 0 {
 		fmt.Fprintf(&b, "\n\n**Requested terms** Buy %s · %d contracts · Limit $%s each",
 			strings.ToUpper(r.Side), r.Quantity, r.Limit)
@@ -50,6 +53,23 @@ func (r Result) Markdown() string {
 		fmt.Fprintf(&b, "\n\nMarket retrieved %s.", r.RetrievedAt.Format(time.RFC3339))
 	}
 	return b.String()
+}
+
+func (w Settlement) write(b *strings.Builder) {
+	fmt.Fprintf(b, "\n\n**Potential payout $%s** · **Estimated net profit** ", w.PotentialPayout)
+	if w.DirectNetProfit == "" || w.CentNetProfit == "" {
+		b.WriteString("unknown")
+	} else {
+		fmt.Fprintf(b, "%s (direct member) or %s (whole cent)", profitLabel(w.DirectNetProfit), profitLabel(w.CentNetProfit))
+	}
+	fmt.Fprintf(b, "\n\n%s", w.Assumption)
+}
+
+func profitLabel(value string) string {
+	if magnitude, negative := strings.CutPrefix(value, "-"); negative {
+		return "-$" + magnitude
+	}
+	return "$" + value
 }
 
 func (f Fee) write(b *strings.Builder) {

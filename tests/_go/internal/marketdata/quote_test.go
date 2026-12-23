@@ -35,7 +35,7 @@ func TestUnavailableOffers(t *testing.T) {
 		s := redSource(t)
 		s.m.Prices = &p
 		r, err := Quote(t.Context(), s, QuoteRequest{Ticker: sample.Red})
-		if err != nil || r.YesImpliedPercent != "" || r.YesAmericanOdds != "" || !strings.Contains(r.Markdown(), "YES ask unavailable") {
+		if err != nil || r.Labels().YesAsk != "" || r.YesImpliedPercent != "" || r.YesAmericanOdds != "" || !strings.Contains(r.Markdown(), "YES ask unavailable") {
 			t.Fatal(r, err)
 		}
 		raw, err := json.Marshal(r)
