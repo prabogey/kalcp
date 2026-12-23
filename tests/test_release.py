@@ -1,11 +1,9 @@
-"""Exercise release numbering and public notes without publishing."""
+"""Exercise manual release validation and public notes without publishing."""
 import unittest
 
-from release import major_requested, next_version, notes
+from unittest.mock import patch
 
-
-def published(tag):
-    return dict(tag_name=tag, published_at="2026-12-20", draft=False)
+from release import changes, main, major_requested, notes, validate
 
 
 class ReleaseTests(unittest.TestCase):
@@ -15,18 +13,40 @@ class ReleaseTests(unittest.TestCase):
         prs.append({"labels": [{"name": "release:major"}]})
         self.assertTrue(major_requested(prs))
 
-    def test_version_sequence(self):
-        self.assertEqual(next_version([], False), "v0.1")
-        legacy = dict(published("canary-" + "a" * 40), name="v0.3")
-        self.assertEqual(next_version([legacy], False), "v0.4")
-        releases = [published("v0.9"), dict(published("v3.1"), draft=True)]
-        self.assertEqual(next_version(releases, False), "v0.10")
-        releases.append(published("v0.10"))
-        self.assertEqual(next_version(releases, False), "v0.11")
-        self.assertEqual(next_version(releases, True), "v1.0")
-        releases.append(published("v1.0.0"))
-        self.assertEqual(next_version(releases, False), "v1.1")
-        self.assertEqual(next_version(releases, True), "v2.0")
+    def test_only_manual_main_can_prepare(self):
+        for event, ref in [("push", "refs/heads/main"), ("push", "refs/tags/v1.0.0"),
+                           ("pull_request", "refs/heads/main"), ("workflow_dispatch", "refs/heads/feature"),
+                           ("workflow_dispatch", "refs/tags/v1.0.0")]:
+            with self.subTest(event=event, ref=ref), patch.dict("os.environ", GITHUB_EVENT_NAME=event, GITHUB_REF=ref):
+                with self.assertRaisesRegex(SystemExit, "manual release"):
+                    main()
+
+    def test_manual_versions(self):
+        self.assertEqual(validate("v0.10", "head", {}, []), "canary")
+        self.assertEqual(validate("v1.0.0", "head", {"v1.0.0": "head"}, []), "stable")
+        for version in ["", "0.10", "v1", "v0.10\n", "v1.0.1-beta", "v1.2; echo hi"]:
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                validate(version, "head", {}, [])
+
+    def test_reject_tag_conflicts_and_existing_drafts(self):
+        for version, tags, releases in [
+                ("v0.10", {"v0.10": "head"}, []),
+                ("v0.10", {}, [{"tag_name": "v0.10", "draft": True}]),
+                ("v1.0.0", {}, []),
+                ("v1.0.0", {"v1.0.0": "other"}, []),
+                ("v1.0.0", {"v1.0.0": "head"}, [{"tag_name": "v1.0.0", "draft": False}])]:
+            with self.subTest(version=version, tags=tags), self.assertRaises(ValueError):
+                validate(version, "head", tags, releases)
+
+    def test_batched_release_notes(self):
+        history = ["head", "middle", "canary", "older", "stable"]
+        tags = {"v0.8": "canary", "v0.7.0": "stable"}
+        releases = [dict(tag_name=tag, draft=False, published_at="date", prerelease=tag == "v0.8")
+                    for tag in tags]
+        pulls = [dict(merge_commit_sha=sha, base={"ref": "main"}, merged_at="date") for sha in history]
+        extra = [dict(pulls[0], merged_at=None), dict(pulls[1], base={"ref": "feature"})]
+        self.assertEqual(changes("canary", history, tags, releases, pulls + extra), pulls[:2])
+        self.assertEqual(changes("stable", history, tags, releases, pulls + extra), pulls[:4])
 
     def test_public_notes_only(self):
         pr = dict(number=8, title="Update the installer", body=(

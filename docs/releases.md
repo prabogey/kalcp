@@ -1,74 +1,59 @@
 # Apple silicon releases
 
-[GitHub Releases](https://github.com/prabogey/kalcp/releases) is the catalog. The
-[workflow](../.github/workflows/release.yml) checks pull requests to main and
-pushes to main or version tags on a native Apple silicon runner. Only a successful
-push build can reach the separate job with permission to publish.
+Binary releases are manual. Pull requests and pushes to `main` run
+[Linux CI](../.github/workflows/ci.yml), including an Apple silicon cross-build.
+Merges and tags leave [GitHub Releases](https://github.com/prabogey/kalcp/releases)
+unchanged. The latest download can lag behind `main`.
 
-- By default, a successful main build publishes a numbered canary such as `v0.4`.
-- A maintainer can push a `vMAJOR.MINOR.PATCH` tag at the intended commit for a
-  stable release. Other tag formats cannot publish.
-- The two assets are `manifest.json` and `kalcp-darwin-arm64.tar.gz`. The archive
-  holds the matching `kalcp` and `setup` executables, license and notices. The
-  manifest binds the version, channel, full commit, OS, architecture, archive
-  name and lowercase SHA-256. The server reports its version and full commit in
-  MCP initialization and the setup prompt. Setup checks them during discovery.
+## Publish a binary
 
-The job downloads both uploaded draft assets and compares them byte for byte
-before publication. Keep [immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
+1. Check that the intended commit is at the tip of `main` and review its CI results.
+2. Open [Actions → Apple silicon release](https://github.com/prabogey/kalcp/actions/workflows/release.yml).
+   Select **Run workflow** and choose **main**.
+3. Enter the exact version and run the workflow. This requests publication
+   once verification succeeds. Use [local packaging](#local-packaging) for a dry run.
+
+| Version input | What the maintainer prepares | Result |
+| --- | --- | --- |
+| `vX.Y`, for example `v0.9` | Choose an unused two-part version. Leave the tag creation to the workflow. | Canary prerelease |
+| `vX.Y.Z`, for example `v1.0.0` | Push the three-part tag at the selected `main` commit before starting the workflow. | Stable release |
+
+The [workflow](../.github/workflows/release.yml) pins the selected commit at dispatch.
+Linux validates the version and tag and prepares release notes before requesting a Mac.
+Apple silicon runs the offline checks, builds the server and setup helper, verifies
+the extracted executables and checks the MCP handshake. Only the final Linux job
+can write a release. It checks the tag again and verifies the manifest against
+the requested version, channel, commit, platform and archive digest.
+
+The two assets are `manifest.json` and `kalcp-darwin-arm64.tar.gz`. The archive
+contains the matching `kalcp` and `setup` executables, license and notices.
+The job downloads both draft assets and compares them byte for byte before
+publication. Keep [immutable releases](https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases)
 enabled. Never overwrite a published asset or move a tag. If an upload fails,
-inspect the draft and remove only that unpublished draft before retrying the
-job. Publish corrections from a new commit or version. There is no mutable
-channel file to update after publishing.
-
-## Skip a canary
-
-For test or documentation changes, put `[skip canary]` in the PR title
-and keep it in the merge or squash commit message. For a rebase or a
-multi-commit push, put the marker in the last commit reaching `main`.
-The workflow reads that commit's message. A PR description alone has no effect.
-
-The required Apple silicon check still runs before merge. On the marked
-push, GitHub shows the release jobs as skipped. No Mac is assigned, no
-archive is built and the canary version stays unchanged. Regular CI still
-runs. The next unmarked push builds normally, and stable version tags
-always run the release checks.
+inspect the draft and remove only that unpublished draft before trying again.
+Publish corrections from a new commit or version.
 
 ## Runner availability
 
-The release checks run on native Apple silicon using `macos-26`. If GitHub
-reports that it could not assign a hosted Mac before any step ran, the
-[recovery workflow](../.github/workflows/retry-release.yml) retries that
-push once on `macos-15`. It checks that the branch or version tag still
-points to the original commit. Both attempts require all checks, including
-launching the extracted binaries and verifying the MCP handshake.
-
-If both queues are unavailable, wait for capacity and use **Re-run failed
-jobs** on the affected Actions run after checking the ref is still current.
-PRs, manual cancellations, failures after startup and publication failures
-receive no automatic retry. Review the failed step before retrying manually.
+Only a manual release requests a hosted Mac. If GitHub cannot assign the first
+`macos-26` job, check the selected commit and choose **Re-run failed jobs**
+to try `macos-15`. Both use Apple silicon and run the same checks. There is
+no automatic retry. If the run's artifacts have expired, start a fresh manual
+release after checking the version, tag and any existing draft.
 
 ## Versioning and notes
 
-Main builds queue through publication so two simultaneous merges do not
-choose the same version. The first canary is **v0.1**. An ordinary merge
-increments the minor number, including **v0.9 → v0.10**. Add
-[`release:major`](https://github.com/prabogey/kalcp/labels/release%3Amajor)
-to a PR before merging to advance the major number and reset minor to zero.
-Use **v1.0** to signal that the client and tool interfaces are ready for a
-compatibility commitment. Reserve later major increments for changes that
-require existing users or integrations to adapt. Include migration steps.
+Maintainers choose the version at publication time. Use the next minor number
+for ordinary canaries, such as **v0.9 → v0.10**, and reserve major increases
+for deliberate compatibility changes. The `release:major` label adds a notice
+to the release notes. It does not select a version or trigger a release.
 
-This two-part preview sequence is separate from stable releases. A stable
-version requires a three-part tag such as `v1.0.0`. Main releases take the
-highest published major and minor into account. Release titles and tags
-match starting at v0.4. The first three canaries retain their original
-immutable `canary-<full commit>` tags. Use those original tags for exact pins.
-
-The workflow takes single-line bullets from the merged PR's
-`## Release notes` section and links the PR. It falls back to the PR title
-or the commit subject on a direct push. Commits and checksums remain in
-`manifest.json`. MCP reports `vMAJOR.MINOR+<full commit>` for numbered canaries.
+Each release includes merged PRs on the first-parent history of `main` since
+the last published commit in that channel. The workflow uses single-line bullets
+from each PR's `## Release notes` section or falls back to its title.
+If there are no matching PRs it uses the commit subject. The first three canaries
+retain their original immutable `canary-<full commit>` tags. Use those tags for
+exact pins. MCP reports `vMAJOR.MINOR+<full commit>` for numbered canaries.
 
 ## Local packaging
 
@@ -90,7 +75,7 @@ instructions. The script itself requires an explicit selector.
 | Request | Selection |
 | --- | --- |
 | `canary` | Newest complete immutable main prerelease by GitHub creation time. |
-| `stable` | Newest complete immutable version release. Unavailable until a maintainer tags one. |
+| `stable` | Newest complete immutable version release. Unavailable until a maintainer publishes one. |
 | Exact tag | Only that release, such as `v0.4` or `v1.0.0`. Use the full original tag for the first three canaries. |
 | Full lowercase 40-character commit | Exactly one release. If both channels point at it, select the tag instead. |
 

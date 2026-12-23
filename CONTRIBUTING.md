@@ -106,7 +106,7 @@ After an intentional protocol or output change, regenerate the synthetic transcr
 
 ### Run CI locally
 
-The [CI workflow](.github/workflows/ci.yml) runs four jobs for pull requests
+The [CI workflow](.github/workflows/ci.yml) runs five Linux jobs for pull requests
 to `main` and pushes to `main`. To run them together, use Bash, Go 1.26.12,
 golangci-lint 2.16.0 and Gitleaks 8.30.1 on your PATH.
 
@@ -118,6 +118,7 @@ Pass a job name to run one check, for example `bash scripts/ci.sh lint`.
 
 | Job | What it checks |
 | --- | --- |
+| `check` | Verifies modules, formatting, vet, tests with and without the race detector, the offline demo, notices and release tests. CI also cross-compiles both binaries for Apple silicon. |
 | `lint` | [Go lint rules](.golangci.yml), package boundaries and import groups. Run `golangci-lint fmt ./... ./tests/_go` to fix imports. |
 | `secrets` | Gitleaks scans the available history of HEAD and staged changes with redaction. CI fetches full history. |
 | `vuln` | Go downloads the pinned govulncheck tool and checks for calls to known vulnerable functions using the public Go vulnerability database. |
@@ -137,11 +138,9 @@ Before opening a pull request, run `git diff --check` and review staged files fo
 
 Include short, public-facing bullets under **Release notes** in the PR.
 The [release workflow](docs/releases.md#versioning-and-notes) uses the PR
-title if the section is empty. Before merging a deliberate major change,
-add the `release:major` label and explain migration steps. Ordinary merges
-advance the minor number automatically.
+title if the section is empty. For a deliberate major change, add the
+`release:major` label and explain migration steps.
 
-For a maintenance PR that needs no new Apple silicon build, add
-`[skip canary]` to the PR title and keep it in the final merge commit message.
-The [skip instructions](docs/releases.md#skip-a-canary) also cover rebases
-and multi-commit pushes.
+Merges and tag pushes leave binary releases unchanged. A maintainer chooses
+a version and [starts publication manually](docs/releases.md#publish-a-binary).
+No special PR title or commit marker is needed.

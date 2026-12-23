@@ -24,6 +24,8 @@ Prebuilt downloads support Apple silicon Macs only. [Source preparation](docs/in
 
 ### Update or roll back
 
+Maintainers [publish Apple silicon binaries manually](docs/releases.md#publish-a-binary). The latest canary can lag behind `main`.
+
 > Update Kalcp to the latest canary and verify which commit this chat is running.
 
 You can also request the latest stable release, pin a published tag or full
