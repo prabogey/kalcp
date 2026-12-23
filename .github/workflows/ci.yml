@@ -13,6 +13,22 @@ env:
   GO_VERSION: '1.26.12'
 
 jobs:
+  # Keep the required status context on every PR without needing a hosted Mac.
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Check source and offline behavior
+        run: bash scripts/ci.sh check
+      - name: Cross-compile both Apple silicon executables
+        run: CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -mod=readonly -trimpath . ./cmd/setup
+
   lint:
     name: Go lint, imports and package boundaries
     runs-on: ubuntu-24.04

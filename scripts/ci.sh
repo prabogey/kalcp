@@ -3,6 +3,20 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+check() {
+    go mod download
+    go mod verify
+    go run ./tests go mod tidy -diff
+    test -z "$(gofmt -l cmd internal examples main.go tests)"
+    go vet ./tests
+    go run ./tests go vet ./...
+    go test ./...
+    go run ./tests go test -race ./...
+    python3 scripts/demo.py
+    python3 scripts/notices.py --check
+    PYTHONPATH=scripts python3 -m unittest discover -s tests
+}
+
 lint() {
     golangci-lint run ./tests
     go run ./tests golangci-lint run ./...
@@ -24,12 +38,13 @@ coverage() {
 }
 
 case "${1:-all}" in
-    lint|vuln|secrets|coverage) "$1" ;;
+    check|lint|vuln|secrets|coverage) "$1" ;;
     all)
+        check
         lint
         secrets
         vuln
         coverage
         ;;
-    *) echo "Usage: bash scripts/ci.sh [lint|vuln|secrets|coverage]" >&2; exit 2 ;;
+    *) echo "Usage: bash scripts/ci.sh [check|lint|vuln|secrets|coverage]" >&2; exit 2 ;;
 esac
