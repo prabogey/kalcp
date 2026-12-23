@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kalcp · {{tool}}</title>
+  <style>{{styles}}</style>
+</head>
+<body data-tool="{{tool}}">
+  <main>
+    <header>
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <rect width="40" height="40" rx="11"/>
+        <path d="M12 10v20m1-9 14-11M18 18l10 12"/>
+      </svg>
+      <strong>Kalcp</strong>
+      <span id="kind"></span>
+      <span id="offline" hidden>Offline example</span>
+    </header>
+    <div id="result" aria-live="polite" aria-atomic="true">Waiting for the result…</div>
+  </main>
+  <script>{{script}}</script>
+</body>
+</html>

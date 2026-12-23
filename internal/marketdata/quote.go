@@ -150,12 +150,37 @@ func hundredths(units int) string {
 
 func formatCents(units int) string { return hundredths(units) + "¢" }
 
-func priceCell(price, size string) string {
+// QuoteLabels keeps the rules for empty sides and sub-cent precision in Go.
+// The raw exchange fields remain available even when a quote is unavailable.
+type QuoteLabels struct {
+	YesBid string `json:"yes_bid,omitempty"`
+	YesAsk string `json:"yes_ask,omitempty"`
+	NoBid  string `json:"no_bid,omitempty"`
+	NoAsk  string `json:"no_ask,omitempty"`
+	Last   string `json:"last,omitempty"`
+}
+
+func (r QuoteResult) Labels() QuoteLabels {
+	p := r.Prices
+	return QuoteLabels{
+		YesBid: priceLabel(p.YesBid, p.YesBidSize), YesAsk: priceLabel(p.YesAsk, p.YesAskSize),
+		NoBid: priceLabel(p.NoBid, p.YesAskSize), NoAsk: priceLabel(p.NoAsk, p.YesBidSize),
+		Last: priceLabel(p.Last, ""),
+	}
+}
+
+func priceLabel(price, size string) string {
 	n := offer(price, size)
 	if n == 0 {
+		return ""
+	}
+	return formatCents(n)
+}
+
+func priceCell(s, size string) string {
+	if s == "" {
 		return "—"
 	}
-	s := formatCents(n)
 	if size != "" {
 		s += " × " + size
 	}
@@ -164,7 +189,7 @@ func priceCell(price, size string) string {
 
 func (r QuoteResult) Markdown() string {
 	var b strings.Builder
-	p := r.Prices
+	p, labels := r.Prices, r.Labels()
 	label := r.Yes
 	if label == "" {
 		label = r.Title
@@ -180,9 +205,9 @@ func (r QuoteResult) Markdown() string {
 		fmt.Fprintf(&b, " · %s", present.Text(r.Title))
 	}
 	b.WriteString("\n\n| Side | Bid × size | Ask × size |\n| --- | ---: | ---: |\n")
-	fmt.Fprintf(&b, "| YES | %s | %s |\n", priceCell(p.YesBid, p.YesBidSize), priceCell(p.YesAsk, p.YesAskSize))
-	fmt.Fprintf(&b, "| NO | %s | %s |\n", priceCell(p.NoBid, p.YesAskSize), priceCell(p.NoAsk, p.YesBidSize))
-	fmt.Fprintf(&b, "\nLast YES trade · %s\n\n", priceCell(p.Last, ""))
+	fmt.Fprintf(&b, "| YES | %s | %s |\n", priceCell(labels.YesBid, p.YesBidSize), priceCell(labels.YesAsk, p.YesAskSize))
+	fmt.Fprintf(&b, "| NO | %s | %s |\n", priceCell(labels.NoBid, p.YesAskSize), priceCell(labels.NoAsk, p.YesBidSize))
+	fmt.Fprintf(&b, "\nLast YES trade · %s\n\n", priceCell(labels.Last, ""))
 	if r.ExchangeUpdatedAt != nil {
 		fmt.Fprintf(&b, "Exchange update %s · Received %s · %s", r.ExchangeUpdatedAt.Format(time.RFC3339Nano), r.RetrievedAt.Format(time.RFC3339Nano), r.Notice)
 	} else {

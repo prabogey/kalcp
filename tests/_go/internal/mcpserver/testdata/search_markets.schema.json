@@ -4,6 +4,7 @@
   "required": ["query"],
   "properties": {
     "query": {"type": "string", "minLength": 1, "maxLength": 160},
+    "purpose": {"type": "string", "enum": ["contract", "overview", "browse"]},
     "series_ticker": {"type": "string", "pattern": "^[A-Z0-9][A-Z0-9._-]{0,127}$"},
     "limit": {"type": "integer", "minimum": 1, "maximum": 20}
   }

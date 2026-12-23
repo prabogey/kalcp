@@ -63,7 +63,7 @@ def run(raw):
                 print(text, end="\n\n")
             return data
 
-        search = tool(3, "search_markets", query="Who wins the Red vs Blue relay?")
+        search = tool(3, "search_markets", query="Who wins the Red vs Blue relay?", purpose="browse")
         choices = {c["outcome"]: c["ticker"] for c in search["candidates"]}
         if choices != {"Red": "DEMO-RACE-RED", "Blue": "DEMO-RACE-BLUE"}:
             raise RuntimeError("Expected both relay teams")

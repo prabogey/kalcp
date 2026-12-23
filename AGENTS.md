@@ -40,11 +40,17 @@ Only the user interacts with the setup tab and [Kalshi API Keys](https://kalshi.
 
 Remove only your disposable build files after the helper exits. The installed server runs independently.
 
+## Present results in chat
+
+Keep intermediate lookups private. On builds supporting `purpose`, use `overview` for a matchup and `browse` only when the user asks to see search results. Show the relevant outcomes of one event together. If a specific contract or event is still ambiguous, ask once with dates, outcomes and exact tickers. Continue with the selection without repeating the search. For no matches, ask for the missing detail.
+
+When the host displays or confirms it will display a card for a requested result, let that card answer. Add only missing information the user needs. Check each call separately. If the card fails or is unavailable, give that result once in text with its warnings.
+
 ## Draft a buy limit through chat
 
 Use `draft_buy_limit` for manual review only. Compare ambiguous contracts first. Resolve one exact ticker, the user's YES or NO side and a dollar budget or whole quantity. Ask for missing or conflicting terms.
 
 - On builds with `premium_budget`, draft directly. For “$20 worth” or “a $20 order”, send `"premium_budget":"20.00"`. Omit quantity and any unrequested cap. For “50 shares”, send `"quantity":50` and omit the budget. Preserve explicit limits. Otherwise omit the limit to use the selected side’s snapshot ask. No price, sizing or fee confirmation is needed. If the ask is unavailable, ask for a limit.
 - For “$20 including fees” or “never spend more than $20 total”, preserve `"all_in_cap":"20.00"` on every revision, including price changes. Keep explicit quantities unchanged. Never drop a cap to clear a block or guarantee that actual fees will fit.
-- Report the returned status and reason, terms, unallocated budget, maximum premium, estimated fees and total separately. Retain the snapshot and fee warnings. If fees are unavailable, label both fees and total unknown. See [budget examples](docs/validation.md#dollar-budgets).
+- In text fallback, include status and reason, terms, unallocated budget, maximum premium, estimated fees and total separately. Include any potential payout and net profit with the full-fill and winning-side assumption. Retain the manual-review notice and snapshot, fill and fee warnings. Unknown fees mean unknown total and net profit. See [budget examples](docs/validation.md#dollar-budgets).
 - Older builds require a limit and quantity. Follow the running tool’s schema. Never substitute an all-in cap for a premium budget.

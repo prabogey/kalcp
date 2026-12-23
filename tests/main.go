@@ -44,7 +44,7 @@ func run(args []string) (err error) {
 	if err != nil {
 		return err
 	}
-	files = append(files, "go.mod", "go.sum", ".golangci.yml", "scripts/install.sh", "scripts/prepare.sh", "docs/validation.md")
+	files = append(files, "go.mod", "go.sum", ".golangci.yml", "scripts/install.sh", "scripts/prepare.sh", "docs/validation.md", "docs/transcript.txt")
 	for _, name := range files {
 		data, err := os.ReadFile(name)
 		if err != nil {

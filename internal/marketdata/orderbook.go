@@ -135,7 +135,8 @@ func bookCell(side []Level, index int) string {
 	if index >= len(side) {
 		return "—"
 	}
-	return priceCell(side[index].Price, side[index].Quantity)
+	level := side[index]
+	return priceCell(priceLabel(level.Price, level.Quantity), level.Quantity)
 }
 
 func (r OrderbookResult) Markdown() string {

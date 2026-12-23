@@ -90,10 +90,12 @@ A complete event override takes precedence over the parent series. Partial overr
 
 For the synthetic relay, 12 contracts at $0.16 cost at most $1.92 before fees. The modeled fee in dollars is `0.07 × 12 × 0.16 × (1 − 0.16) = 0.112896`.
 
-| Assumed balance precision | Estimated fee | Estimated total |
-| --- | ---: | ---: |
-| Direct member, $0.0001 | $0.1129 | $2.0329 |
-| Whole cent, $0.01 | $0.12 | $2.04 |
+If all 12 contracts fill at the limit and the purchased side settles at $1 per contract, the potential payout is $12.00. Estimated net profit subtracts the matching estimated total from that payout. The total already includes fees and excludes any unallocated budget. When fees are unknown, net profit is unknown. Blocked drafts omit the payout and profit.
+
+| Assumed balance precision | Estimated fee | Estimated total | Estimated net profit if the side wins |
+| --- | ---: | ---: | ---: |
+| Direct member, $0.0001 | $0.1129 | $2.0329 | $9.9671 |
+| Whole cent, $0.01 | $0.12 | $2.04 | $9.96 |
 
 The exchange rounds the trade fee up to a millionth of a dollar, then aligns the balance change to the applicable account precision. The premium for a whole-quantity fill already lies on the $0.0001 grid. Rounding the debit up to the target precision therefore produces the same result as the two steps for this example.
 

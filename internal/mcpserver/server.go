@@ -19,11 +19,6 @@ type Source interface {
 	ticket.Source
 }
 
-type searchOutput struct {
-	marketdata.SearchResult
-	Offline bool `json:"offline,omitempty"`
-}
-
 type marketOutput struct {
 	marketdata.MarketResult
 	Offline bool `json:"offline,omitempty"`
@@ -31,7 +26,8 @@ type marketOutput struct {
 
 type quoteOutput struct {
 	marketdata.QuoteResult
-	Offline bool `json:"offline,omitempty"`
+	Display marketdata.QuoteLabels `json:"display"`
+	Offline bool                   `json:"offline,omitempty"`
 }
 
 type orderbookOutput struct {
@@ -49,13 +45,13 @@ func New(mode Mode, source Source) *mcp.Server {
 	s := serverWithSetup(mode)
 	s.AddReceivingMiddleware(redactToolErrors)
 	register(s, mode, "search_markets",
-		"Find open markets using team names, topic keywords or a ticker. Compare outcomes and dates. Narrow partial results by series.",
-		func(ctx context.Context, a marketdata.SearchRequest) (searchOutput, error) {
-			r, err := marketdata.Search(ctx, source, a)
-			return searchOutput{r, mode == Offline}, err
+		"Find open markets by team, topic or ticker. Keep lookups private. Use overview for a matchup and browse only when asked to list search results.",
+		func(ctx context.Context, a searchInput) (searchOutput, error) {
+			r, err := marketdata.Search(ctx, source, a.SearchRequest)
+			return searchOutput{r, mode == Offline, a.Purpose}, err
 		})
 	register(s, mode, "get_market",
-		"Check the exact outcome, status, trading window, price bands and settlement rules. No order terms needed.",
+		"Check the exact outcome, status, trading window, price bands and settlement rules. No order terms needed."+cardGuidance,
 		func(ctx context.Context, a marketdata.MarketRequest) (marketOutput, error) {
 			r, err := marketdata.Details(ctx, source, a)
 			if mode == Offline {
@@ -64,22 +60,22 @@ func New(mode Mode, source Source) *mcp.Server {
 			return marketOutput{r, mode == Offline}, err
 		})
 	register(s, mode, "get_quote",
-		"Get prices, sizes, last trade and YES ask moneyline equivalent. Label potentially delayed snapshots. Use live=true for one timestamped update in signed mode.",
+		"Get prices, sizes, last trade and YES ask moneyline equivalent. Snapshots may be delayed. Use live=true for one timestamped update in signed mode."+cardGuidance,
 		func(ctx context.Context, a marketdata.QuoteRequest) (quoteOutput, error) {
 			r, err := marketdata.Quote(ctx, source, a)
-			return quoteOutput{r, mode == Offline}, err
+			return quoteOutput{r, r.Labels(), mode == Offline}, err
 		})
 	register(s, mode, "get_orderbook",
-		"Check depth, spread and available quantities for one exact market. Prices and sizes may be delayed.",
+		"Check depth, spread and available quantities for one exact market. Prices and sizes may be delayed."+cardGuidance,
 		func(ctx context.Context, a marketdata.OrderbookRequest) (orderbookOutput, error) {
 			r, err := marketdata.Orderbook(ctx, source, a)
 			return orderbookOutput{r, mode == Offline}, err
 		})
 	d := ticket.New(source)
 	register(s, mode, "draft_buy_limit", ticket.Notice+
-		draftGuidance+
-		" Show the status, reason, terms, any unallocated budget, maximum premium, separate fee and total estimates, cap and applicable rules. "+
-		"Retain ask and fee notices. Label unknown fees and totals as unknown. Ask before changing explicit terms.",
+		draftGuidance+" Ask before changing explicit terms."+cardGuidance+
+		" In the text fallback, preserve status, reason, terms, unused budget, cap, rules, maximum premium, separate fee and total estimates, all notices "+
+		"and any potential payout and estimated net profit assuming a full fill and winning settlement. Unknown fees mean unknown total and net profit.",
 		func(ctx context.Context, a ticket.Request) (draftOutput, error) {
 			r := d.Review(ctx, a)
 			if mode == Offline {
@@ -97,6 +93,7 @@ func New(mode Mode, source Source) *mcp.Server {
 func register[In any, Out interface{ Markdown() string }](s *mcp.Server, mode Mode, name, description string, run func(context.Context, In) (Out, error)) {
 	mcp.AddTool(s, &mcp.Tool{
 		Name: name, InputSchema: inputSchema[In](name), Description: description,
+		Meta:        registerCard(s, name),
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args In) (*mcp.CallToolResult, Out, error) {
 		result, err := run(ctx, args)
@@ -110,7 +107,17 @@ func register[In any, Out interface{ Markdown() string }](s *mcp.Server, mode Mo
 		if mode == Offline {
 			text = "OFFLINE EXAMPLE\n\n" + text
 		}
-		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}, IsError: err != nil}, result, nil
+		block := &mcp.TextContent{Text: text}
+		reply := &mcp.CallToolResult{Content: []mcp.Content{block}, IsError: err != nil}
+		if search, ok := any(result).(searchOutput); ok && err == nil {
+			if search.purpose == "browse" {
+				// A hint only. Descriptor-only hosts use the full Markdown.
+				reply.Meta = mcp.Meta{"ui": mcp.Meta{"resourceUri": cardURI(name)}}
+			} else {
+				block.Annotations = &mcp.Annotations{Audience: []mcp.Role{"assistant"}}
+			}
+		}
+		return reply, result, nil
 	})
 }
 
@@ -150,6 +157,7 @@ func inputSchema[In any](name string) *jsonschema.Schema {
 		p["side"].Enum = []any{"yes", "no"}
 	case "search_markets":
 		minLength, maxLength := 1, 160
+		p["purpose"].Enum = []any{"contract", "overview", "browse"}
 		p["query"].MinLength, p["query"].MaxLength = &minLength, &maxLength
 		p["limit"].Minimum, p["limit"].Maximum = &one, &twenty
 	case "get_orderbook":
