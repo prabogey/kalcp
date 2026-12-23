@@ -77,15 +77,9 @@ func New(mode Mode, source Source) *mcp.Server {
 		})
 	d := ticket.New(source)
 	register(s, mode, "draft_buy_limit", ticket.Notice+
-		" Use only for requested drafts or explicit comparison. Before drafting, confirm the exact ticker, side, limit and whole quantity. "+
-		"Ask for missing terms. Never infer a limit from a quote. Keep explicit quantities. "+
-		"For “$10 including fees” or a prior hard cap, preserve all_in_cap on every call. Allow for fees when sizing and never assume a rate. "+
-		"Otherwise “$10 worth” means premium only. Omit all_in_cap and say fees are extra without asking. "+
-		"To size a premium budget, wait for the user to supply or confirm a valid limit. Propose floor(budget / limit) using integer $0.0001 units. "+
-		"Show premium and any unallocated budget. "+
-		"If one contract costs too much, explain and stop. Wait for confirmation of proposed quantities. "+
-		"Explain conflicts and ask before changing terms. Show status, reason, terms, premium, estimated fees and total, cap and rules for manual review. "+
-		"If fees are unknown, label both fees and total unknown.",
+		draftGuidance+
+		" Show the status, reason, terms, any unallocated budget, maximum premium, separate fee and total estimates, cap and applicable rules. "+
+		"Retain ask and fee notices. Label unknown fees and totals as unknown. Ask before changing explicit terms.",
 		func(ctx context.Context, a ticket.Request) (draftOutput, error) {
 			r := d.Review(ctx, a)
 			if mode == Offline {
@@ -141,8 +135,14 @@ func inputSchema[In any](name string) *jsonschema.Schema {
 	one, twenty := 1.0, 20.0
 	switch name {
 	case "draft_buy_limit":
-		// Omission means no cap. An explicit null must never turn into omission.
-		p["all_in_cap"].Type, p["all_in_cap"].Types = "string", nil
+		// Only omission requests defaults. Reject null budgets, empty limits and zero quantities.
+		for _, field := range []string{"premium_budget", "all_in_cap"} {
+			p[field].Type, p[field].Types = "string", nil
+		}
+		minLength := 1
+		p["limit"].MinLength = &minLength
+		maxQuantity := float64(ticket.MaxQuantity)
+		p["quantity"].Minimum, p["quantity"].Maximum = &one, &maxQuantity
 		tickers := p["tickers"]
 		tickers.Type, tickers.Types = "array", nil
 		minItems, maxItems := 1, ticket.MaxCandidates

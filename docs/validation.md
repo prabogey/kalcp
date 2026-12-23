@@ -6,9 +6,9 @@
 
 The client supplies one to three exact market tickers. For each one, Kalcp checks the returned ticker and its parent event, a standard $1 binary payoff with default settlement bounds, readable rules and a coherent trading window. If multiple candidates verify, it shows each outcome and asks the user to choose. An unverifiable candidate stops the comparison. The server never selects the first match by default.
 
-A draft requires one active, unresolved market and a time at or after opening but strictly before the scheduled close. Kalcp checks the window again after reading fee information. The HTTP response date must be within 30 seconds of the local clock. An invalid or over-30-second cache age also fails verification. A recent HTTP response can still contain an old bid or ask. The market’s metadata timestamp cannot date a quote, so drafts omit quotes.
+A draft requires one active, unresolved market and a time at or after opening but strictly before the scheduled close. Kalcp checks the window again after reading fee information. The HTTP response date must be within 30 seconds of the local clock. An invalid or over-30-second cache age also fails verification. A recent HTTP response can still contain an old bid or ask. Drafts using a snapshot ask show a delay warning because the market’s metadata timestamp cannot date a quote.
 
-Prices use integers in units of $0.0001. Kalcp reads the market's individual `price_ranges`, requires a contiguous grid from zero to one dollar, and checks the offset from each band's start against that band's step. Shared boundaries must lie on both grids. For a No buy the complementary Yes price must also be representable. Kalcp uses the user's chosen-side limit to compute premium and never substitutes the complementary price or a market quote.
+Prices use integers in units of $0.0001. Kalcp reads the market's individual `price_ranges`, requires a contiguous grid from zero to one dollar, and checks the offset from each band's start against that band's step. Shared boundaries must lie on both grids. For a No buy the complementary Yes price must also be representable. An explicit limit takes precedence and works even without a usable quote. Otherwise Kalcp checks the chosen side’s snapshot ask against the same grid.
 
 The fictional relay has $0.001 steps near the edges and a $0.01 center step. A $0.425 limit is invalid in that center band. The [fictional fair](../internal/sample/half.json) instead allows $0.005 steps throughout. Its $0.425 price is valid, and 12 × $0.425 equals $5.10 before fees.
 
@@ -30,57 +30,63 @@ For a ticker result, `exchange_updated_at` comes from the message’s `ts_ms` fi
 
 ## Dollar budgets
 
-The assistant sizes proposals in chat. Kalcp receives only the confirmed terms. Ask for the exact ticker, side and limit if missing. Check the price grid before sizing. A quote alone never authorizes a limit. Keep an explicit whole quantity such as “20 YES at 50¢” unchanged.
+Choose one exact market and side. For a new draft, send either `premium_budget` for dollars or `quantity` for shares. When the user leaves out the price, omit `limit`. Kalcp uses that side’s ask from the same snapshot it checked for the market. No separate quote call or confirmation is needed. If the ask is missing, invalid, off the price grid or has zero depth, ask for a limit or refresh the market. A draft never promises a fill.
 
-These examples use the fictional `DEMO-FAIR-RAIN` contract with a one-cent grid and a quadratic fee multiplier of 1. The [test fixture](../tests/_go/internal/mcpserver/budget_test.go) supplies this schedule. The regular offline demo keeps its half-cent grid and unavailable fees. When fees are unavailable, both fees and total are unknown.
+The [test fixture](../tests/_go/internal/mcpserver/budget_test.go) gives the fictional fair a 66¢ YES ask, a one-cent grid and a quadratic fee multiplier of 1. These examples use whole-cent estimates for one immediate fill. The regular offline demo keeps its half-cent grid and unavailable fees.
 
-### Premium before fees
+### Buy $20 worth of YES
 
-> **User** — Buy $10 worth of YES on DEMO-FAIR-RAIN.
->
-> **Assistant** — What limit per YES contract should I use?
->
-> **User** — 50¢.
->
-> **Assistant** — That buys up to 20 YES at 50¢ each, for $10.00 in premium. Fees are extra. Should I draft those terms?
->
-> **User** — Yes.
-
-For a new “$10 worth” request or “a $10 order”, omit `all_in_cap` without asking about fees. Only after confirmation, call `draft_buy_limit` with these arguments.
+Use the entire $20 for contracts. Fees are extra. Omit `all_in_cap` unless the user explicitly includes fees in the ceiling.
 
 ```json
-{"tickers":["DEMO-FAIR-RAIN"],"side":"yes","limit":"0.50","quantity":20}
+{"tickers":["DEMO-FAIR-RAIN"],"side":"yes","premium_budget":"20.00"}
 ```
 
-**Ready for manual review.** With one taker fill at the limit, $10.00 maximum premium plus $0.35 estimated fees gives a $10.35 estimated total. No order was placed.
+**Ready for manual review.** At 66¢, 30 YES cost at most $19.80 before fees, leaving $0.20 unallocated. Estimated fees of $0.48 bring the estimated total to $20.28.
 
-Divide the budget by the chosen-side limit in integer $0.0001 units. The quotient is the proposed whole quantity. The remainder is unallocated premium. For **$10 at 53¢**, propose 18 YES for $9.54 with $0.46 unallocated. After confirmation, send the revised terms.
+### Buy 50 shares of YES
 
 ```json
-{"tickers":["DEMO-FAIR-RAIN"],"side":"yes","limit":"0.53","quantity":18}
+{"tickers":["DEMO-FAIR-RAIN"],"side":"yes","quantity":50}
 ```
 
-For **49¢ at a 50¢ limit**, explain that even one contract costs more than the budget and stop without calling the draft tool.
+Kalcp keeps all 50 contracts at the 66¢ ask. Maximum premium is $33.00, estimated fees are $0.79 and the estimated total is $33.79.
+
+### Explicit limits
+
+For **$10 at 50¢**, use the specified limit even if the ask differs.
+
+```json
+{"tickers":["DEMO-FAIR-RAIN"],"side":"yes","premium_budget":"10.00","limit":"0.50"}
+```
+
+This gives 20 YES for $10.00, plus an estimated $0.35 in fees. For **$10 at 53¢**, the same calculation yields 18 YES for $9.54 with $0.46 unallocated.
+
+```json
+{"tickers":["DEMO-FAIR-RAIN"],"side":"yes","premium_budget":"10.00","limit":"0.53"}
+```
+
+Kalcp divides the budget by the chosen-side price in integer $0.0001 units. The quotient gives the whole quantity and the remainder is unallocated premium. A 49¢ budget at 50¢ cannot cover one contract. Kalcp blocks that draft before looking up fees.
 
 ### Explicit total including fees
 
-“$10 including fees” and “never spend more than $10 total” both set a hard cap. Account for fees when proposing a quantity. At 50¢ the 20-contract estimate exceeds $10. Under this fixture's schedule, propose 19 YES and explain that even the lower estimate cannot guarantee the cap. After confirmation, send the cap with the terms.
+For “29 YES at 66¢, **$20 including fees**”, keep both the quantity and the cap.
 
 ```json
-{"tickers":["DEMO-FAIR-RAIN"],"side":"yes","limit":"0.50","quantity":19,"all_in_cap":"10.00"}
+{"tickers":["DEMO-FAIR-RAIN"],"side":"yes","limit":"0.66","quantity":29,"all_in_cap":"20.00"}
 ```
 
-**Blocked.** The whole-cent estimate is $9.50 maximum premium plus $0.34 fees, or $9.84 total. Kalcp cannot guarantee the cap across partial fills and fee changes. No order was placed.
+**Ready for manual review.** The $19.14 premium plus $0.46 estimated fees gives a $19.60 estimate. Kalcp warns that the actual total may exceed the cap. Check the final amount before entering anything manually.
 
-“Change only the limit to 49¢” retains the confirmed quantity and cap. If terms conflict, explain why and ask before changing them. Never remove a cap to clear a block.
+“Change only the limit to 65¢” retains the quantity and cap.
 
 ```json
-{"tickers":["DEMO-FAIR-RAIN"],"side":"yes","limit":"0.49","quantity":19,"all_in_cap":"10.00"}
+{"tickers":["DEMO-FAIR-RAIN"],"side":"yes","limit":"0.65","quantity":29,"all_in_cap":"20.00"}
 ```
 
 ## Single-fill fee example
 
-A complete event override takes precedence over the parent series. Partial overrides and unavailable or mismatched metadata leave the fee unknown. The estimate supports `quadratic` and `quadratic_with_maker_fees` with multiplier 1, assuming a single taker fill at the entered price. Other schedules are unsupported. Authentication and throttling failures block the draft even during fee lookup.
+A complete event override takes precedence over the parent series. Partial overrides and unavailable or mismatched metadata leave the fee unknown. The estimate supports `quadratic` and `quadratic_with_maker_fees` with multiplier 1, assuming a single taker fill at the entered price. Other schedules are unsupported. If fee lookup alone times out, fails authentication or hits a rate limit, the premium remains available. Both fees and total are marked unknown. Market verification failures still block the draft.
 
 For the synthetic relay, 12 contracts at $0.16 cost at most $1.92 before fees. The modeled fee in dollars is `0.07 × 12 × 0.16 × (1 − 0.16) = 0.112896`.
 
@@ -91,13 +97,13 @@ For the synthetic relay, 12 contracts at $0.16 cost at most $1.92 before fees. T
 
 The exchange rounds the trade fee up to a millionth of a dollar, then aligns the balance change to the applicable account precision. The premium for a whole-quantity fill already lies on the $0.0001 grid. Rounding the debit up to the target precision therefore produces the same result as the two steps for this example.
 
-**No estimate guarantees an all-in ceiling.** Whole orders can fill in fractional parts. Maker treatment, prices, fee schedules, per-fill rounding, rebates and broker charges can differ from this example. A premium above a hard cap fails immediately on cost. Otherwise the draft still blocks because the tool cannot establish a fee ceiling for the lifetime of the order. Never drop a user-supplied cap to obtain a ready result.
+**No estimate guarantees an all-in ceiling.** Whole orders can fill in fractional parts. Maker treatment, prices, fee schedules, per-fill rounding, rebates and broker charges can differ from this example. An invalid cap, a premium above the cap or a whole-cent estimate above the cap blocks the draft. Unknown or variable fees alone produce a warning. Ready means the terms are available for manual review, with no guarantee of meeting the cap. Never drop a user-supplied cap to obtain a ready result.
 
 ## Evidence and limitations
 
 During development, a connector lookup exposed contract identity and status but lacked the per-market price bands needed for validation. The server independently reads the market for every draft. A signed-out form comparison informed the rounding tests. Signed-in previews, actual fills and an end-to-end ChatGPT connection remain unverified.
 
-The public examples reproduce calculation and protocol behavior using invented inputs. They do not contain exchange responses, screenshots or account records. The [example transcript](transcript.txt) comes from the offline server and the independent Python client. It includes MCP initialization, tool listing, four market lookups and both drafts.
+The public examples reproduce calculation and protocol behavior using invented inputs. They do not contain exchange responses, screenshots or account records. The [example transcript](transcript.txt) comes from the offline server and the independent Python client. It includes MCP initialization, tool listing, four market lookups and four drafts.
 
 ## Reference documents
 

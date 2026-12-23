@@ -30,7 +30,7 @@ go mod download
 python3 scripts/demo.py
 ```
 
-The script launches a local server, lists its tools and checks two drafts. You can also [read the recorded MCP exchange](docs/transcript.txt) or print it with `python3 scripts/demo.py --jsonrpc`.
+The script launches a local server, lists its tools and checks four drafts. You can also [read the recorded MCP exchange](docs/transcript.txt) or print it with `python3 scripts/demo.py --jsonrpc`.
 
 ### Connect the offline example to a client
 

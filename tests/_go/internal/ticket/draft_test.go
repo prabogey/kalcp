@@ -107,19 +107,20 @@ func TestHalfCentAndCap(t *testing.T) {
 	cap := "5.10"
 	a.Cap = &cap
 	got := d.Draft(t.Context(), a)
-	contains(t, got, Notice, "BLOCKED", "all-in cap $5.10", "premium before fees $5.10", "Fee unknown", "Total unknown")
-	if strings.Contains(got, "READY") {
-		t.Fatal(got)
-	}
+	contains(t, got, Notice, "READY", "**All-in cap** $5.10", "cannot guarantee the all-in cap", "premium before fees $5.10", "Fee unknown", "Total unknown")
 	a.Limit = "0.426"
 	contains(t, d.Draft(t.Context(), a), "BLOCKED", "Invalid limit")
 }
 
-func TestNoFeeGuarantee(t *testing.T) {
-	for _, c := range []string{"", "1.91", "1.92", "2.04", "999.00"} {
+func TestExplicitCap(t *testing.T) {
+	for c, want := range map[string]string{
+		"": "BLOCKED — Invalid all-in cap", "1.91": "BLOCKED — Maximum premium exceeds",
+		"1.92": "BLOCKED — Estimated whole-cent total exceeds", "2.0399": "BLOCKED — Estimated whole-cent total exceeds",
+		"2.04": "READY", "999.00": "READY",
+	} {
 		a := order()
 		a.Cap = &c
-		contains(t, New(sample.Source{}).Draft(t.Context(), a), "BLOCKED", "cap", "premium before fees $1.92", "Direct member | $0.1129")
+		contains(t, New(sample.Source{}).Draft(t.Context(), a), want, "cannot guarantee the all-in cap", "premium before fees $1.92", "Direct member | $0.1129")
 	}
 }
 
@@ -127,7 +128,6 @@ func TestInvalidInputs(t *testing.T) {
 	for _, change := range []func(*Request){
 		func(a *Request) { a.Side = "" },
 		func(a *Request) { a.Side = "buy" },
-		func(a *Request) { a.Limit = "" },
 		func(a *Request) { a.Limit = "0.165" },
 		func(a *Request) { a.Limit = "0.16001" },
 		func(a *Request) { a.Limit = "1e-2" },
@@ -146,7 +146,7 @@ func TestInvalidInputs(t *testing.T) {
 			t.Fatal(r)
 		}
 		contains(t, got, "BLOCKED", r.Reason)
-		if strings.Contains(got, "premium") || s.fees != 0 || s.markets != 1 {
+		if strings.Contains(got, "Maximum premium") || s.fees != 0 || s.markets != 1 {
 			t.Fatal(a, got)
 		}
 	}
@@ -205,8 +205,17 @@ func TestErrors(t *testing.T) {
 			t.Fatal(got)
 		}
 	}
-	for _, err := range []error{kalshi.ErrLimited, kalshi.ErrAuth} {
-		contains(t, New(&stubSource{feeErr: err}).Draft(t.Context(), order()), "BLOCKED", "Fee unknown", "premium before fees $1.92")
+	for _, err := range []error{kalshi.ErrLimited, kalshi.ErrAuth, context.DeadlineExceeded} {
+		contains(t, New(&stubSource{feeErr: err}).Draft(t.Context(), order()), "READY", "Fees are extra", "Fee unknown", "Total unknown", "premium before fees $1.92")
+	}
+}
+
+func TestCancellationDuringFeeLookup(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	r := New(&stubSource{afterFees: cancel}).Review(ctx, order())
+	if r.Status != "blocked" || r.Fee != nil || r.MaximumPremium != "" {
+		t.Fatalf("caller cancellation ignored: %+v", r)
 	}
 }
 

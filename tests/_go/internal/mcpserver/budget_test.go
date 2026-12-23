@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -15,14 +16,14 @@ import (
 	"github.com/prabogey/kalcp/internal/ticket"
 )
 
-// Use the fictional fair with a fixed cent grid and known fees. The offline
-// demo still exercises the half-cent grid and unavailable fees.
+// The fictional fair has a 66-cent YES ask here. The regular offline demo
+// keeps its half-cent grid and unavailable fees.
 type budgetSource struct{ sample.Source }
 
 func (s budgetSource) Market(ctx context.Context, id string) (kalshi.Market, error) {
 	m, err := s.Source.Market(ctx, id)
 	m.Ranges = []kalshi.Band{{Start: "0", End: "1", Step: "0.01"}}
-	m.Prices = nil
+	m.Prices = &kalshi.Prices{YesAsk: "0.6600", YesAskSize: "75.00"}
 	return m, err
 }
 
@@ -30,29 +31,21 @@ func (budgetSource) Fees(context.Context, string) (kalshi.FeeSchedule, error) {
 	return kalshi.FeeSchedule{Model: "quadratic", Multiplier: "1", Source: "example series"}, nil
 }
 
-// Chat interprets the user's words before the server sees any arguments.
-// Check the actual client guidance, then replay the documented confirmations.
 func checkBudgetGuidance(t *testing.T, instructions, description string) {
 	t.Helper()
-	for _, want := range []string{
-		"“$10 worth” or “a $10 order”", "premium budget before fees", "Omit all_in_cap without asking about fees",
-		"all_in_cap, even on follow-ups", "A quote never sets the limit",
-	} {
-		if !strings.Contains(instructions, want) {
-			t.Errorf("missing initialization guidance %q", want)
-		}
-	}
-	for _, want := range []string{
-		"confirm the exact ticker, side, limit and whole quantity", "Ask for missing terms",
-		"floor(budget / limit)", "integer $0.0001 units", "unallocated", "explain and stop",
-		"confirmation of proposed quantities", "“$10 including fees”", "preserve all_in_cap on every call",
-	} {
-		if !strings.Contains(description, want) {
-			t.Errorf("missing draft guidance %q", want)
+	for _, guidance := range []string{instructions, description} {
+		for _, want := range []string{
+			"“$20 worth” send premium_budget", "without quantity or all_in_cap", "Fees are extra",
+			"“50 shares” send quantity 50", "omit limit", "snapshot ask", "explicit all_in_cap",
+		} {
+			if !strings.Contains(guidance, want) {
+				t.Errorf("missing draft guidance %q", want)
+			}
 		}
 	}
 }
 
+// Replay the exact documented calls over MCP, including the omitted fields.
 func TestBudgetExamples(t *testing.T) {
 	doc, err := os.ReadFile("../../docs/validation.md")
 	if err != nil {
@@ -61,26 +54,19 @@ func TestBudgetExamples(t *testing.T) {
 	_, section, _ := strings.Cut(string(doc), "## Dollar budgets\n")
 	section, _, _ = strings.Cut(section, "\n## ")
 	cases := []struct {
-		prompt, limit       string
-		quantity            int
-		cap                 string
-		premium, fee, total string
+		prompt, budget, explicitLimit, cap    string
+		quantity                              int
+		limit, premium, remainder, fee, total string
 	}{
-		{"Buy $10 worth", "0.50", 20, "", "10.00", "0.35", "10.35"},
-		{"$10 at 53¢", "0.53", 18, "", "9.54", "0.32", "9.86"},
-		{"$10 including fees", "0.50", 19, "10.00", "9.50", "0.34", "9.84"},
-		{"Change only the limit", "0.49", 19, "10.00", "9.31", "0.34", "9.65"},
+		{"Buy $20 worth", "20.00", "", "", 30, "0.66", "19.80", "0.20", "0.48", "20.28"},
+		{"Buy 50 shares", "", "", "", 50, "0.66", "33.00", "", "0.79", "33.79"},
+		{"$10 at 50¢", "10.00", "0.50", "", 20, "0.50", "10.00", "0.00", "0.35", "10.35"},
+		{"$10 at 53¢", "10.00", "0.53", "", 18, "0.53", "9.54", "0.46", "0.32", "9.86"},
+		{"$20 including fees", "", "0.66", "20.00", 29, "0.66", "19.14", "", "0.46", "19.60"},
+		{"Change only the limit", "", "0.65", "20.00", 29, "0.65", "18.85", "", "0.47", "19.32"},
 	}
 	if strings.Count(section, "```json\n") != len(cases) {
-		t.Fatal("expected exactly four confirmed drafts")
-	}
-	for _, want := range []string{
-		"What limit", "20 YES at 50¢", "Fees are extra", "Should I draft", "18 YES for $9.54 with $0.46 unallocated",
-		"49¢ at a 50¢ limit", "stop without calling the draft tool",
-	} {
-		if !strings.Contains(section, want) {
-			t.Errorf("missing budget example guidance %q", want)
-		}
+		t.Fatal("unexpected number of draft examples")
 	}
 	cs := connect(t, New(Public, budgetSource{}))
 	for _, tc := range cases {
@@ -92,7 +78,15 @@ func TestBudgetExamples(t *testing.T) {
 			if err := json.Unmarshal([]byte(raw), &args); err != nil {
 				t.Fatal(err)
 			}
-			want := map[string]any{"tickers": []any{sample.Half}, "side": "yes", "limit": tc.limit, "quantity": float64(tc.quantity)}
+			want := map[string]any{"tickers": []any{sample.Half}, "side": "yes"}
+			if tc.budget != "" {
+				want["premium_budget"] = tc.budget
+			} else {
+				want["quantity"] = float64(tc.quantity)
+			}
+			if tc.explicitLimit != "" {
+				want["limit"] = tc.explicitLimit
+			}
 			if tc.cap != "" {
 				want["all_in_cap"] = tc.cap
 			}
@@ -103,18 +97,23 @@ func TestBudgetExamples(t *testing.T) {
 			text := res.Content[0].(*mcp.TextContent).Text
 			data, ok := res.StructuredContent.(map[string]any)
 			fee, _ := data["fee"].(map[string]any)
-			if res.IsError || !ok || data["maximum_premium"] != tc.premium || fee["whole_cent_fee"] != tc.fee ||
+			if res.IsError || !ok || data["status"] != "ready" || data["reason"] != nil ||
+				data["limit"] != tc.limit || data["quantity"] != json.Number(strconv.Itoa(tc.quantity)) ||
+				data["maximum_premium"] != tc.premium || fee["whole_cent_fee"] != tc.fee ||
 				fee["whole_cent_total"] != tc.total || !strings.Contains(text, ticket.Notice) ||
 				!strings.Contains(text, "premium before fees $"+tc.premium) ||
 				!strings.Contains(text, "Whole cent | $"+tc.fee+" | $"+tc.total) {
-				t.Fatalf("unexpected draft: %s", text)
+				t.Fatalf("unexpected draft (quantity %T %v): %s", data["quantity"], data["quantity"], text)
 			}
-			if tc.cap == "" {
-				if _, capped := data["all_in_cap"]; capped || data["status"] != "ready" {
-					t.Fatalf("unexpected cap or block: %s", text)
-				}
-			} else if data["all_in_cap"] != tc.cap || data["status"] != "blocked" || !strings.Contains(text, "Cannot guarantee all-in cap") {
-				t.Fatalf("missing fee ceiling block: %s", text)
+			if data["all_in_cap"] != args["all_in_cap"] || data["premium_budget"] != args["premium_budget"] ||
+				(data["ask_notice"] != nil) != (tc.explicitLimit == "") || data["fee_notice"] == nil {
+				t.Fatalf("wrong budget or missing disclosure: %s", text)
+			}
+			if tc.budget != "" && (data["unallocated_premium"] != tc.remainder || !strings.Contains(text, "Fees are extra")) {
+				t.Fatalf("unexpected premium sizing: %s", text)
+			}
+			if tc.cap != "" && !strings.Contains(text, "cannot guarantee the all-in cap") {
+				t.Fatalf("missing cap warning: %s", text)
 			}
 		})
 	}

@@ -50,15 +50,34 @@ func Quote(ctx context.Context, source MarketSource, req QuoteRequest) (QuoteRes
 	return makeQuote(m, *m.Prices, at)
 }
 
-func makeQuote(m kalshi.Market, prices kalshi.Prices, at time.Time) (QuoteResult, error) {
+// SnapshotAsk uses the same checks as get_quote, without a second market read.
+// The NO ask shares depth with the YES bid. Never substitute a bid or last trade.
+func SnapshotAsk(prices *kalshi.Prices, side string) string {
+	if prices == nil || validatePrices(*prices) != nil {
+		return ""
+	}
+	switch side {
+	case "yes":
+		if offer(prices.YesAsk, prices.YesAskSize) > 0 {
+			return prices.YesAsk
+		}
+	case "no":
+		if offer(prices.NoAsk, prices.YesBidSize) > 0 {
+			return prices.NoAsk
+		}
+	}
+	return ""
+}
+
+func validatePrices(prices kalshi.Prices) error {
 	for _, raw := range []string{prices.YesBid, prices.YesAsk, prices.NoBid, prices.NoAsk, prices.Last} {
 		if _, ok := priceUnits(raw); raw != "" && !ok {
-			return QuoteResult{}, errors.New("invalid market price")
+			return errors.New("invalid market price")
 		}
 	}
 	for _, raw := range []string{prices.YesBidSize, prices.YesAskSize} {
 		if raw != "" && !validSize(raw) {
-			return QuoteResult{}, errors.New("invalid market size")
+			return errors.New("invalid market size")
 		}
 	}
 	yb, ya := offer(prices.YesBid, prices.YesBidSize), offer(prices.YesAsk, prices.YesAskSize)
@@ -66,8 +85,16 @@ func makeQuote(m kalshi.Market, prices kalshi.Prices, at time.Time) (QuoteResult
 	if (ya > 0 && yb > ya) || (na > 0 && nb > na) ||
 		(ya > 0 && nb > 0 && ya+nb != unit) || (na > 0 && yb > 0 && na+yb != unit) ||
 		yb+nb > unit || (ya > 0 && na > 0 && ya+na < unit) {
-		return QuoteResult{}, errors.New("inconsistent bid and ask prices, request a fresh quote")
+		return errors.New("inconsistent bid and ask prices, request a fresh quote")
 	}
+	return nil
+}
+
+func makeQuote(m kalshi.Market, prices kalshi.Prices, at time.Time) (QuoteResult, error) {
+	if err := validatePrices(prices); err != nil {
+		return QuoteResult{}, err
+	}
+	ya := offer(prices.YesAsk, prices.YesAskSize)
 	r := QuoteResult{
 		Ticker: m.Ticker, Event: m.Event, Title: m.Title, Yes: m.Yes, Prices: prices,
 		Source: "snapshot", RetrievedAt: at,

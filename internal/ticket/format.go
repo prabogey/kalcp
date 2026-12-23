@@ -22,10 +22,20 @@ func (r Result) Markdown() string {
 	} else if r.InvalidCap {
 		b.WriteString("\n\n**All-in cap** Invalid amount")
 	}
+	if r.PremiumBudget != "" {
+		fmt.Fprintf(&b, "\n\n**Premium budget** $%s", r.PremiumBudget)
+		if r.Unallocated != "" {
+			fmt.Fprintf(&b, " · $%s unallocated", r.Unallocated)
+		}
+	}
+	if r.AskNotice != "" {
+		fmt.Fprintf(&b, "\n\n%s", r.AskNotice)
+	}
 	if r.MaximumPremium != "" && len(r.Markets) == 1 {
 		fmt.Fprintf(&b, "\n\n### Buy %s limit · `%s`\n\n", strings.ToUpper(r.Side), r.Markets[0].Ticker)
 		fmt.Fprintf(&b, "%d contracts at $%s each · Price increment $%s", r.Quantity, r.Limit, r.Increment)
 		fmt.Fprintf(&b, "\n\n**Maximum premium before fees $%s**", r.MaximumPremium)
+		fmt.Fprintf(&b, "\n\n%s", r.FeeNotice)
 		if r.Fee != nil {
 			r.Fee.write(&b)
 		}

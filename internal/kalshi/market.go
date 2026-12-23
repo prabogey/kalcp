@@ -27,7 +27,7 @@ type Prices struct {
 	Last       string `json:"last_price_dollars,omitempty"`
 }
 
-// Market holds contract metadata. Only get_quote consumes the separate prices.
+// Market keeps snapshot prices separate from contract metadata.
 type Market struct {
 	Ticker        string    `json:"ticker"`
 	Event         string    `json:"event_ticker"`
@@ -72,7 +72,7 @@ func (x *Client) Market(ctx context.Context, ticker string) (Market, error) {
 	if !m.Matches(ticker) {
 		return Market{}, errors.New("market identity mismatch")
 	}
-	// A malformed quote must not prevent independent contract checks or drafts.
+	// A malformed quote must not prevent contract checks or explicit limits.
 	var prices Prices
 	if err := json.Unmarshal(data.Market, &prices); err == nil {
 		m.Prices = &prices
