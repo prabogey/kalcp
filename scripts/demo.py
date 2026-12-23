@@ -80,11 +80,18 @@ def run(raw):
 
         order = dict(tickers=[ticker], side="yes", limit="0.16", quantity=12)
         ready = tool(7, "draft_buy_limit", **order)
-        capped = tool(8, "draft_buy_limit", **dict(
-            order, tickers=["DEMO-FAIR-RAIN"], limit="0.425", all_in_cap="5.10"))
+        budget = tool(8, "draft_buy_limit", tickers=[ticker], side="yes", premium_budget="1.75")
+        shares = tool(9, "draft_buy_limit", tickers=["DEMO-FAIR-RAIN"], side="yes", quantity=50)
+        capped = tool(10, "draft_buy_limit", **dict(order, all_in_cap="1.92"))
         if (ready["status"] != "ready" or ready["maximum_premium"] != "1.92"
-                or capped["status"] != "blocked" or capped["all_in_cap"] != "5.10"
-                or capped["maximum_premium"] != "5.10" or not capped["reason"]):
+                or budget["status"] != "ready" or budget["quantity"] != 10
+                or budget["limit"] != "0.17" or budget["unallocated_premium"] != "0.05"
+                or budget["maximum_premium"] != "1.70" or "all_in_cap" in budget
+                or shares["status"] != "ready" or shares["quantity"] != 50
+                or shares["limit"] != "0.425" or shares["maximum_premium"] != "21.25"
+                or not shares["fee"]["unknown_reason"]
+                or capped["status"] != "blocked" or capped["all_in_cap"] != "1.92"
+                or capped["maximum_premium"] != "1.92" or not capped["reason"]):
             raise RuntimeError("Unexpected manual ticket")
         server.stdin.close()
         return server.wait(timeout=5)

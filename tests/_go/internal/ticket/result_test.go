@@ -37,11 +37,14 @@ func TestReviewCapAndUnknownFees(t *testing.T) {
 	a.Cap = &cap
 	for _, err := range []error{errors.New("sensitive"), kalshi.ErrLimited, kalshi.ErrAuth} {
 		r := New(&stubSource{feeErr: err}).Review(t.Context(), a)
-		if r.Status != "blocked" || r.Cap != cap || r.Reason == "" || r.Fee == nil ||
+		if r.Status != "ready" || r.Cap != cap || r.Reason != "" || r.Fee == nil ||
 			r.Fee.UnknownReason == "" || r.Fee.DirectFee != "" || r.MaximumPremium != "1.92" {
 			t.Fatal(r)
 		}
-		contains(t, r.Markdown(), "BLOCKED", r.Reason, "$"+cap, r.Fee.UnknownReason)
+		contains(t, r.Markdown(), "READY", "cannot guarantee the all-in cap", "$"+cap, r.Fee.UnknownReason)
+		if strings.Contains(r.Markdown(), "sensitive") {
+			t.Fatal("fee lookup error leaked")
+		}
 	}
 	cap = "sensitive"
 	a.Limit = "sensitive"

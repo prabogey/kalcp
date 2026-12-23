@@ -70,7 +70,7 @@ The retrieval time records when Kalcp received the snapshot. Prices and sizes ma
 
 - **Missing or unusable key.** Retry the masked field in Kalcp setup on the original computer with the ID for the registered public key. A failed signed check never falls back to public automatically.
 - **401 or 403.** Check that the key pair matches and the system clock is synchronized. Kalshi specifies a 30-second timestamp tolerance. A key with extra scopes, missing metadata or an unverified read budget stops startup.
-- **429.** Wait before trying again. Keep one server running so requests share pacing. A 429 blocks the draft, with no automatic retry. Further 429s after each cooldown increase the delay from one to two, four, eight, sixteen and then thirty seconds. The delay resets after more than a minute past the previous cooldown.
+- **429.** Wait before trying again. Keep one server running so requests share pacing. A 429 verifying the market blocks the draft. A 429 reading fees leaves the fee and total unknown. There is no automatic retry. Further 429s after each cooldown increase the delay from one to two, four, eight, sixteen and then thirty seconds. The delay resets after more than a minute past the previous cooldown.
 
 [Kalshi's rate-limit guide](https://docs.kalshi.com/getting_started/rate_limits.md) describes IP limits and the account read budget for signed public requests. Authentication cannot eliminate throttling. Kalcp paces one process at up to five requests per second, burst one. Signed mode also limits it to half the nominal account throughput at the default ten tokens per request. Endpoint costs and other clients can affect available capacity.
 

@@ -42,8 +42,9 @@ Remove only your disposable build files after the helper exits. The installed se
 
 ## Draft a buy limit through chat
 
-Use `draft_buy_limit` for manual review only. Compare ambiguous contracts first. Before drafting, get the user's exact ticker, side, valid limit and whole quantity. Ask for missing terms. A quote alone never authorizes a limit.
+Use `draft_buy_limit` for manual review only. Compare ambiguous contracts first. Resolve one exact ticker, the user's YES or NO side and a dollar budget or whole quantity. Ask for missing or conflicting terms.
 
-- For a new request like “$10 worth” or “a $10 order”, use $10 for premium and omit `all_in_cap`. Say fees are extra without asking a fee question. Once the user supplies or confirms a limit, divide the budget by that price in integer $0.0001 units. Propose the whole quotient, show the premium and remainder, then wait for confirmation. If one contract costs too much, explain and stop.
-- For “$10 including fees” or “never spend more than $10 total”, preserve `"all_in_cap":"10.00"` on every revision, including price changes. Account for fees in proposals. Keep explicit quantities and caps unchanged. Explain conflicts and ask before changing terms.
-- Report the returned status and reason, terms, premium, estimated fees and total separately. If fees are unavailable, label both fees and total unknown. Never drop a cap to clear a block. See [budget examples](docs/validation.md#dollar-budgets).
+- On builds with `premium_budget`, draft directly. For “$20 worth” or “a $20 order”, send `"premium_budget":"20.00"`. Omit quantity and any unrequested cap. For “50 shares”, send `"quantity":50` and omit the budget. Preserve explicit limits. Otherwise omit the limit to use the selected side’s snapshot ask. No price, sizing or fee confirmation is needed. If the ask is unavailable, ask for a limit.
+- For “$20 including fees” or “never spend more than $20 total”, preserve `"all_in_cap":"20.00"` on every revision, including price changes. Keep explicit quantities unchanged. Never drop a cap to clear a block or guarantee that actual fees will fit.
+- Report the returned status and reason, terms, unallocated budget, maximum premium, estimated fees and total separately. Retain the snapshot and fee warnings. If fees are unavailable, label both fees and total unknown. See [budget examples](docs/validation.md#dollar-budgets).
+- Older builds require a limit and quantity. Follow the running tool’s schema. Never substitute an all-in cap for a premium budget.

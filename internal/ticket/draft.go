@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/prabogey/kalcp/internal/kalshi"
+	"github.com/prabogey/kalcp/internal/marketdata"
 )
 
 const (
@@ -18,11 +19,12 @@ const (
 
 // Request contains only the user's terms. Multiple tickers select comparison mode.
 type Request struct {
-	Tickers  []string `json:"tickers" jsonschema:"One exact market ticker or 2-3 competing candidates for comparison"`
-	Side     string   `json:"side,omitempty" jsonschema:"Explicit buy side yes or no"`
-	Limit    string   `json:"limit,omitempty" jsonschema:"User-supplied or confirmed limit per contract in dollars as a decimal string such as 0.425. Never infer from a quote."`
-	Quantity int64    `json:"quantity,omitempty" jsonschema:"User-supplied or confirmed whole contracts from 1 to 1000000. Keep explicit quantities unchanged."`
-	Cap      *string  `json:"all_in_cap,omitempty" jsonschema:"Explicit hard total including fees as a decimal dollar string. Preserve across revisions. Omit for ordinary dollar budgets."`
+	Tickers       []string `json:"tickers" jsonschema:"One exact market ticker or 2-3 competing candidates for comparison"`
+	Side          string   `json:"side,omitempty" jsonschema:"Explicit buy side yes or no"`
+	Limit         string   `json:"limit,omitempty" jsonschema:"Explicit limit per contract in dollars such as 0.425. Omit to use the selected side's current snapshot ask."`
+	Quantity      int64    `json:"quantity,omitempty" jsonschema:"Exact whole shares or contracts from 1 to 1000000. Omit when using premium_budget."`
+	PremiumBudget *string  `json:"premium_budget,omitempty" jsonschema:"Dollar amount for contracts before fees, as a decimal string. Use for $20 worth. Omit quantity."`
+	Cap           *string  `json:"all_in_cap,omitempty" jsonschema:"Explicit hard total including fees as a decimal dollar string. Preserve across revisions. Omit for ordinary dollar budgets."`
 }
 
 // Source is the read-only boundary. The production adapter verifies identifiers.
@@ -97,14 +99,17 @@ func (d *Drafter) Draft(ctx context.Context, a Request) string {
 	return d.Review(ctx, a).Markdown()
 }
 
-// Review rechecks the trading window after fee reads and never uses quotes as limits.
-func (d *Drafter) Review(ctx context.Context, a Request) Result {
-	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+// Review resolves price and size from one verified market before estimating fees.
+func (d *Drafter) Review(parent context.Context, a Request) Result {
+	ctx, cancel := context.WithTimeout(parent, 6*time.Second)
 	defer cancel()
 	r := initialResult(a)
 	markets, problem := d.resolve(ctx, a.Tickers)
 	if problem != "" {
 		return r.blocked(problem)
+	}
+	if ctx.Err() != nil {
+		return r.blocked("Verification expired. Recheck the market.")
 	}
 	r.RetrievedAt = d.now().UTC()
 	for _, m := range markets {
@@ -117,44 +122,75 @@ func (d *Drafter) Review(ctx context.Context, a Request) Result {
 	if !active(m, r.RetrievedAt) {
 		return r.blocked("Market is outside its trading window or not active.")
 	}
-	if r.Side == "" || a.Limit == "" || r.Quantity == 0 {
-		return r.blocked("Specify yes or no, a dollar limit and 1–1000000 whole contracts.")
+	if r.Side == "" {
+		return r.blocked("Specify yes or no.")
+	}
+	if (a.PremiumBudget == nil && r.Quantity == 0) || (a.PremiumBudget != nil && a.Quantity != 0) {
+		return r.blocked("Specify either 1–1000000 whole contracts or a premium budget.")
 	}
 	p := dollars(a.Limit)
+	if a.Limit == "" {
+		p = dollars(marketdata.SnapshotAsk(m.Prices, r.Side))
+		if p <= 0 {
+			return r.blocked("No usable " + strings.ToUpper(r.Side) + " ask. Supply a limit or refresh the market.")
+		}
+		r.Limit = amount(p)
+		r.AskNotice = "Limit from the " + strings.ToUpper(r.Side) + " snapshot ask. Prices may be delayed and the full quantity may not fill."
+	}
 	step := tick(m, p, a.Side)
 	if step == 0 {
 		return r.blocked("Invalid limit or unverified price grid. Choose an allowed limit strictly between $0 and $1.")
 	}
+	if a.PremiumBudget != nil {
+		budget := dollars(*a.PremiumBudget)
+		switch {
+		case budget <= 0:
+			return r.blocked("Provide a positive dollar amount for the premium budget.")
+		case budget < p:
+			return r.blocked("The budget cannot cover one contract at $" + amount(p) + " before fees.")
+		case budget/p > MaxQuantity:
+			return r.blocked("The budget buys more than 1000000 contracts. Specify a smaller budget or quantity.")
+		}
+		r.Quantity = budget / p
+		r.Unallocated = amount(budget % p)
+	}
 
-	premium := a.Quantity * p
+	premium := r.Quantity * p
 	schedule, err := d.source.Fees(ctx, m.Event)
-	if ctx.Err() != nil || !active(m, d.now()) {
+	// Only fee lookup is optional. Still honor caller cancellation and market close.
+	if parent.Err() != nil || !active(m, d.now()) {
 		return r.blocked("Verification expired. Recheck the market.")
 	}
 	r.Increment, r.MaximumPremium = amount(step), amount(premium)
-	if err != nil {
+	r.FeeNotice = "Fees are extra and may vary. Check the final total on Kalshi."
+	if err != nil || ctx.Err() != nil {
 		r.Fee = &Fee{UnknownReason: "Could not verify event or series fees."}
+		if errors.Is(err, kalshi.ErrAuth) || errors.Is(err, kalshi.ErrLimited) {
+			r.Fee.UnknownReason = lookupFailure(m.Ticker, err)
+		}
 	} else {
-		r.Fee = estimate(schedule, p, a.Quantity)
-	}
-	if errors.Is(err, kalshi.ErrAuth) || errors.Is(err, kalshi.ErrLimited) {
-		return r.blocked(lookupFailure(m.Ticker, err))
+		r.Fee = estimate(schedule, p, r.Quantity)
 	}
 	if a.Cap != nil {
-		return r.blocked(capReason(*a.Cap, premium))
+		r.FeeNotice = "Fees may vary. This draft cannot guarantee the all-in cap. Check the final total on Kalshi."
+		if reason := capReason(*a.Cap, premium, r.Fee); reason != "" {
+			return r.blocked(reason)
+		}
 	}
 	r.Status = "ready"
 	return r
 }
 
-func capReason(cap string, premium int64) string {
+func capReason(cap string, premium int64, fee *Fee) string {
 	budget := dollars(cap)
 	switch {
 	case budget < 0:
 		return "Invalid all-in cap. Provide a nonnegative dollar amount."
 	case budget < premium:
 		return "Maximum premium exceeds all-in cap $" + amount(budget) + "."
+	case fee.CentTotal != "" && dollars(fee.CentTotal) > budget:
+		return "Estimated whole-cent total exceeds all-in cap $" + amount(budget) + "."
 	default:
-		return "Cannot guarantee all-in cap $" + amount(budget) + ". No verified fee ceiling across partial fills and future fee changes."
+		return ""
 	}
 }

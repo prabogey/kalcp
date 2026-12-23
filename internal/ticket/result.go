@@ -17,11 +17,15 @@ type Result struct {
 	RetrievedAt    time.Time `json:"retrieved_at,omitzero"`
 	Side           string    `json:"side,omitempty"`
 	Limit          string    `json:"limit,omitempty"`
+	AskNotice      string    `json:"ask_notice,omitempty"`
 	Quantity       int64     `json:"quantity,omitempty"`
+	PremiumBudget  string    `json:"premium_budget,omitempty"`
+	Unallocated    string    `json:"unallocated_premium,omitempty"`
 	Cap            string    `json:"all_in_cap,omitempty"`
 	InvalidCap     bool      `json:"invalid_cap,omitempty"`
 	Increment      string    `json:"increment,omitempty"`
 	MaximumPremium string    `json:"maximum_premium,omitempty"`
+	FeeNotice      string    `json:"fee_notice,omitempty"`
 	Fee            *Fee      `json:"fee,omitempty"`
 }
 
@@ -61,6 +65,9 @@ func initialResult(a Request) Result {
 	}
 	if decimal.MatchString(a.Limit) {
 		r.Limit = a.Limit
+	}
+	if a.PremiumBudget != nil && decimal.MatchString(*a.PremiumBudget) {
+		r.PremiumBudget = *a.PremiumBudget
 	}
 	if a.Cap != nil {
 		if decimal.MatchString(*a.Cap) {

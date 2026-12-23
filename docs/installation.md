@@ -18,7 +18,7 @@ On a new install the agent connects public market data first. That covers discov
 >
 > **You** — Stay public.
 >
-> **Agent** — You’re set. You can ask me to find a market and check its price. For a draft, give me the market ticker, Yes or No, limit price and number of contracts.
+> **Agent** — You’re set. You can ask me to find a market and check its price. For a draft, give me the market, Yes or No, and a dollar amount before fees or a number of contracts. I’ll use the snapshot ask unless you specify a limit.
 
 ### Install and connect
 

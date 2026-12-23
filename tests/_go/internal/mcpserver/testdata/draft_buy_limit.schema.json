@@ -10,8 +10,9 @@
       "maxItems": 3
     },
     "side": {"type": "string", "enum": ["yes", "no"]},
-    "limit": {"type": "string"},
-    "quantity": {"type": "integer"},
+    "limit": {"type": "string", "minLength": 1},
+    "quantity": {"type": "integer", "minimum": 1, "maximum": 1000000},
+    "premium_budget": {"type": "string"},
     "all_in_cap": {"type": "string"}
   }
 }

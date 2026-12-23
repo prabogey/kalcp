@@ -45,7 +45,12 @@ Replace the placeholder with an exact market ticker from the search results.
 
 > Use Kalcp to draft a buy limit for 12 Yes contracts on [market ticker] at $0.16 each. Show the rules, maximum premium and fee assumptions.
 
-You can also ask for “$10 worth” or “a $10 order”. That budgets $10 for contracts, with fees extra. At a 50¢ limit, the assistant will propose 20 contracts and wait for you to confirm. Say “$10 including fees” to set a hard cap on the total. See [dollar budget examples](docs/validation.md#dollar-budgets).
+You can also leave out the limit. Kalcp uses the selected side’s ask from the latest market snapshot. Prices may be delayed and the full quantity may not fill.
+
+- **“Buy $20 worth of YES”** gives 30 contracts at a 66¢ ask, with $19.80 in premium and $0.20 unallocated. Fees are extra and can bring the total above $20.
+- **“Buy 50 shares of YES”** keeps all 50 contracts. At 66¢, that’s up to $33 before fees.
+
+Say “including fees” to set a separate all-in cap. Kalcp warns when it cannot guarantee that cap. See [dollar budget examples](docs/validation.md#dollar-budgets).
 
 Check the outcome, limit, quantity, close time and fees on Kalshi. The event link opens Kalshi without pre-filling an order. Kalcp has no order, balance, position or alert tools. Your existing connector stays separate.
 
@@ -58,7 +63,9 @@ The [recorded example](docs/transcript.txt) uses fictional markets and needs no 
 | Fictional request | Maximum premium | Result |
 | --- | ---: | --- |
 | Buy 12 Yes at $0.16 on the Red team | $1.92 | **Ready for manual review** |
-| Buy 12 Yes at $0.425 on rain, with $5.10 all-in | $5.10 | **Blocked** because the premium uses the entire cap and fees are unknown |
+| Buy $1.75 worth of Yes on the Red team | $1.70 | **Ready** for 10 at the 17¢ ask with 5¢ unallocated |
+| Buy 50 Yes on rain | $21.25 | **Ready** at the 42.5¢ ask with fees and total unknown |
+| Buy 12 Yes at $0.16 on the Red team with $1.92 all-in | $1.92 | **Blocked** because the $2.04 whole-cent estimate exceeds the cap |
 
 A blocked draft explains what prevented verification. Check the exact ticker, status, closing time, price increments and complete rules before entering anything manually.
 
@@ -93,13 +100,14 @@ An ask is an offered price. The last trade can differ. Price-implied percentages
 | --- | --- | --- |
 | `tickers` | Array of strings | One exact ticker for drafting. Two or three distinct tickers for comparison only. |
 | `side` | String | Explicit `yes` or `no` for a draft. |
-| `limit` | String | Dollar price of the chosen side, strictly between 0 and 1, on the market grid. |
-| `quantity` | Integer | 1 through 1,000,000 whole contracts. The upper bound is a local arithmetic safeguard. |
+| `limit` | Optional string | Dollar price of the chosen side, strictly between 0 and 1, on the market grid. Omit for the snapshot ask. |
+| `quantity` | Integer | Exact number of whole contracts, from 1 through 1,000,000. Use this or `premium_budget`. |
+| `premium_budget` | String | Maximum dollars for contracts before fees. Kalcp rounds the quantity down to whole contracts and shows the unused budget. |
 | `all_in_cap` | Optional string | Explicit nonnegative dollar ceiling including fees. Preserve it on every revision. Omit for ordinary premium budgets. |
 
 Use decimal strings with a leading digit and up to four decimal places for money. Do not pass market status, quotes, URLs or credentials. The draft tool checks only supplied candidates. Comparison needs only `tickers`. After the user chooses, send a new request with one ticker and the explicit terms.
 
-**Ready** means the uncapped ticket passed the available checks for manual review. It says nothing about funds, eligibility or execution. **Every hard cap currently blocks.** A single-fill estimate cannot guarantee the total across partial fills, fee changes and account-specific charges. See [validation and fees](docs/validation.md) for the exact rules.
+**Ready** means the ticket is available for manual review. It says nothing about funds, eligibility or execution. An explicit cap blocks a draft if the premium or estimated whole-cent total exceeds it. Variable or unknown fees alone produce a warning. Check the final total on Kalshi. See [validation and fees](docs/validation.md) for the exact rules.
 
 ## Troubleshooting
 
